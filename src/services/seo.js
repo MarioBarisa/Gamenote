@@ -32,6 +32,7 @@ export function pageMetadata(path, query = {}) {
   const description = t(descriptionKey);
   if (/^\/(?:game|edit-game|api-games)\//.test(path)) title = t('common.game');
   if (/^\/groups\//.test(path)) title = t('common.group');
+  if (path.startsWith('/recap/')) title = t('recap.title');
   const url = new URL(path, siteUrl);
   if (path === '/shared' && typeof query.id === 'string') url.searchParams.set('id', query.id);
   return { title, description, canonical: url.href, robots: ['/', '/privacy', '/tos'].includes(path) ? 'index, follow' : 'noindex, follow' };

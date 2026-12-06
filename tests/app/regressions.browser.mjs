@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { startupHtml, checkAuthStartup } from './authStartup.browser.mjs';
 import { mfaHtml, checkMfa } from './mfa.browser.mjs';
+import { checkWebAuth, mockTurnstile, webAuthPath } from './turnstile.browser.mjs';
+import { checkRecap } from './recap.browser.mjs';
 import { checkLibraryPerformance } from './libraryPerformance.browser.mjs';
 import { checkCardContrast } from './cardContrast.browser.mjs';
 const cardArtifacts = await mkdtemp(join(tmpdir(), 'gamenote-card-preview-'));
@@ -42,6 +44,8 @@ const server = await createServer({
     ),
     'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify('fixture'),
     'import.meta.env.VITE_RAWG_API_KEY': JSON.stringify('fixture'),
+    'import.meta.env.VITE_TURNSTILE_SITE_KEY': JSON.stringify('fixture-turnstile-site'),
+    'import.meta.env.VITE_RECAP_DEV_PREVIEW': JSON.stringify('false'),
   },
   plugins: [
     {
@@ -112,6 +116,7 @@ try {
   let searchUrl;
   const avatarRequests = [];
   let failAvatarProxy = false;
+  let webAuthReply = route => route.fulfill({ json: { session: null } });
   await context.route('**/*', async (route) => {
     const req = route.request(),
       url = new URL(req.url());
@@ -121,6 +126,7 @@ try {
       return route.fulfill({ contentType: 'image/png', body: avatarPng });
     }
     if (url.hostname === '127.0.0.1') {
+      if (url.pathname === webAuthPath) return webAuthReply(route);
       if (url.pathname === '/.netlify/functions/app-api') {
         searchUrl = req.postDataJSON();
         if (searchUrl.action === 'avatar-image') {
@@ -242,6 +248,7 @@ try {
     }
     return route.fulfill({ json: { results: [], items: [], status: 'ok' } });
   });
+  await mockTurnstile(context);
   await page.goto(server.resolvedUrls.local[0] + '__audit');
   await page.waitForFunction(() => window.auditReady);
   const navigate = async (path) => {
@@ -945,12 +952,6 @@ try {
     '/login',
   );
   await navigate('/register');
-  await page.evaluate(() => {
-    window.auditDb.auth.signUp = async () => ({
-      data: { user: { id: 'pending' }, session: null },
-      error: null,
-    });
-  });
   await page.getByLabel('Prikazno ime', { exact: true }).fill('CatWarrior99');
   await page
     .getByLabel('E-mail adresa', { exact: true })
@@ -960,26 +961,30 @@ try {
     .getByLabel('Potvrdi lozinku', { exact: true })
     .fill('FixturePassword!1');
   await page.getByRole('button', { name: 'Stvori račun', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('potvrdi adresu');
+  await expect(page.getByRole('status').filter({ hasText: 'potvrdi adresu' })).toBeVisible();
   assert.equal(await page.evaluate(() => window.auditStore.isLoggedIn), false);
-  await page.evaluate(() => {
-    window.auditDb.auth.signUp = async () => {
-      throw new Error('Testni prekid mreže');
-    };
-  });
+  webAuthReply = route => route.abort();
   await page.getByRole('button', { name: 'Stvori račun', exact: true }).click();
   await expect(
-    page.getByText('Testni prekid mreže', { exact: true }),
+    page.getByText('Registracija nije uspjela. Pokušaj ponovno.', { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Stvori račun', exact: true }),
   ).toBeEnabled();
+  webAuthReply = route => {
+    const body = route.request().postDataJSON();
+    if (body.token === 'fixture-transport-error') return route.abort();
+    return route.fulfill({
+      status: body.action === 'login' ? 401 : 422,
+      json: { error: body.action === 'login' ? 'invalid_credentials' : 'user_already_exists' },
+    });
+  };
   const authFailures = await page.evaluate(async () => {
     const { useAuth } = await import('/src/services/useAuth.js');
     const auth = window.auditApp.runWithContext(useAuth);
     const cases = [
-      ['signIn', 'signInWithPassword', ['fixture@example.test', 'FixturePassword!1'], 'Invalid login credentials', 'Pogrešna e-mail adresa ili lozinka.'],
-      ['signUp', 'signUp', ['fixture@example.test', 'FixturePassword!1', 'Igrač'], 'User already registered', 'Korisnik s tom e-mail adresom već postoji.'],
+      ['signIn', null, ['fixture@example.test', 'FixturePassword!1'], 'Prijava nije uspjela. Pokušaj ponovno.', 'Pogrešna e-mail adresa ili lozinka.'],
+      ['signUp', null, ['fixture@example.test', 'FixturePassword!1', 'Igrač'], 'Registracija nije uspjela. Pokušaj ponovno.', 'Korisnik s tom e-mail adresom već postoji.'],
       ['resetPassword', 'resetPasswordForEmail', ['fixture@example.test'], 'Email not confirmed', 'E-mail adresa nije potvrđena. Provjerite inbox.'],
       ['updatePassword', 'updateUser', ['FixturePassword!1'], 'Signup requires a valid password', 'Unesite valjanu lozinku.'],
     ];
@@ -988,19 +993,22 @@ try {
       const original = window.auditDb.auth[method];
       try {
         for (const rejected of [false, true]) {
-          window.auditDb.auth[method] = async () => {
-            if (rejected) throw new Error(message);
-            return { data: null, error: { message } };
-          };
-          const result = await auth[action](...args);
+          if (method) {
+            window.auditDb.auth[method] = async () => {
+              if (rejected) throw new Error(message);
+              return { data: null, error: { message } };
+            };
+          }
+          const callArgs = method ? args : [...args, rejected ? 'fixture-transport-error' : 'fixture-auth-error'];
+          const result = await auth[action](...callArgs);
           results.push({
-            action, rejected, expected, result,
+            action, rejected, expected: rejected && !method ? message : expected, result,
             error: action === 'signIn' || action === 'signUp' ? auth.errorMessage.value : result.error,
             loading: auth.loading.value, loggedIn: window.auditStore.isLoggedIn,
             path: window.auditRouter.currentRoute.value.path,
           });
         }
-      } finally { window.auditDb.auth[method] = original; }
+      } finally { if (method) window.auditDb.auth[method] = original; }
     }
     return results;
   });
@@ -1041,6 +1049,8 @@ try {
   await context.close();
   await checkAuthStartup(browser, server.resolvedUrls.local[0], cardArtifacts);
   await checkMfa(browser, server.resolvedUrls.local[0]);
+  await checkWebAuth(browser, server.resolvedUrls.local[0]);
+  await checkRecap(browser, server.resolvedUrls.local[0]);
   await checkLibraryPerformance(browser, server.resolvedUrls.local[0]);
   await checkLibrarySharing(browser, server.resolvedUrls.local[0], cardArtifacts);
   await checkLoadingSkeletons(browser, server.resolvedUrls.local[0], cardArtifacts);

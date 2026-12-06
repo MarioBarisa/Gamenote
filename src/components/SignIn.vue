@@ -62,10 +62,12 @@
             </div>
           </div>
 
+          <TurnstileChallenge ref="challenge" v-model="challengeToken" action="login" />
+
           <button
             type="submit"
             class="btn btn-primary w-full btn-lg"
-            :disabled="loading"
+            :disabled="loading || !challengeToken"
           >
             <span v-if="loading" class="loading loading-spinner loading-sm"></span>
             <span>{{ $t('common.signIn') }}</span>
@@ -127,6 +129,7 @@
 <script setup>
 import AppModal from './AppModal.vue';
 import MfaSignIn from './MfaSignIn.vue';
+import TurnstileChallenge from './TurnstileChallenge.vue';
 import { ref } from 'vue'
 import { useAuth } from '../services/useAuth'
 import GamenoteBanner from './GamenoteBanner.vue'
@@ -137,6 +140,8 @@ const email = ref('')
 const password = ref('')
 const showPassword = ref(false)
 const mfaCancelled = ref(false)
+const challenge = ref(null)
+const challengeToken = ref('')
 
 const showResetModal = ref(false)
 const resetEmail = ref('')
@@ -147,8 +152,15 @@ const resetLoading = ref(false)
 const { resetPassword } = useAuth()
 
 async function handleSignin() {
+  if (loading.value || !challengeToken.value) return
   mfaCancelled.value = false
-  if (await signIn(email.value, password.value)) password.value = ''
+  const token = challengeToken.value
+  challengeToken.value = ''
+  try {
+    if (await signIn(email.value, password.value, token)) password.value = ''
+  } finally {
+    challenge.value?.reset()
+  }
 }
 
 async function handleReset() {

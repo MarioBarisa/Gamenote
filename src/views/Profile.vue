@@ -37,6 +37,7 @@
                 <span v-else>{{ $t('common.saveChanges') }}</span>
               </button>
             </form>
+            <RecapEntry />
           </div>
         </section>
 
@@ -310,6 +311,7 @@
 import { formatLocale, t } from '../i18n/index.js';
 import ProfileInfoButton from '../components/ProfileInfoButton.vue';
 import LibraryShareButton from '../components/LibraryShareButton.vue';
+import RecapEntry from '../components/RecapEntry.vue';
 import { usePageTitle } from '../composables/usePageTitle';
 import { disconnectPsn } from '../services/psnService';
 import { clearImporterChoices } from '../services/importerResolution';
@@ -335,7 +337,7 @@ import { SIGNATURE_THEMES, GENRE_THEMES, signatureForGenre, cardColorValue, card
 
 
 export default {
-  components: { ProfileInfoButton, LibraryShareButton, GamenoteBanner, GamerCard, CardThemePicker, CardThemePreview,
+  components: { ProfileInfoButton, LibraryShareButton, RecapEntry, GamenoteBanner, GamerCard, CardThemePicker, CardThemePreview,
     AchievementIcon, ProfileMfa, MfaCodeInput, MfaDialog },
   setup() {
     const router = useRouter();

@@ -98,6 +98,42 @@ function steamDevServer(env) {
   };
 }
 
+function webAuthDevServer(env) {
+  const require = createRequire(import.meta.url);
+  const { createHandler, MAX_BODY_BYTES } = require('./netlify/functions/web-auth.js');
+  const handler = createHandler(env);
+  return {
+    name: 'web-auth-dev-server',
+    configureServer(server) {
+      server.middlewares.use('/.netlify/functions/web-auth', async (req, res, next) => {
+        try {
+          const chunks = [];
+          let bytes = 0;
+          if (req.method === 'POST') {
+            for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+              bytes += chunk.length;
+              if (bytes > MAX_BODY_BYTES) {
+                res.writeHead(413, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+                req.resume();
+                return res.end(JSON.stringify({ error: 'invalid_request' }));
+              }
+              chunks.push(chunk);
+            }
+          }
+          const result = await handler({
+            httpMethod: req.method, headers: req.headers, body: Buffer.concat(chunks).toString('utf8'),
+          });
+          res.writeHead(result.statusCode, result.headers);
+          res.end(result.body);
+        } catch (error) {
+          if (res.destroyed || (req.destroyed && !req.complete)) return;
+          next(error);
+        }
+      });
+    },
+  };
+}
+
 function mfaRecoveryDevServer(env) {
   const require = createRequire(import.meta.url);
   const handler = require('./netlify/functions/mfa-recovery.js').createHandler(env);
@@ -190,6 +226,7 @@ export default defineConfig(({ mode }) => ({
     psnDevServer(),
     libraryCardDevServer({ ...loadEnv(mode, process.cwd(), ''), ...process.env }),
     appApiDevServer({ ...loadEnv(mode, process.cwd(), ''), ...process.env }),
+    webAuthDevServer({ ...loadEnv(mode, process.cwd(), ''), ...process.env }),
     mfaRecoveryDevServer({ ...loadEnv(mode, process.cwd(), ''), ...process.env }),
     steamDevServer({ ...loadEnv(mode, process.cwd(), ''), ...process.env }),
   ],

@@ -71,7 +71,7 @@ import GamenoteLogo from './GamenoteLogo.vue';
 import { cardDisplayPalette } from '../services/cardAppearance.js';
 
 import { GAME_STATUS_MAP } from '../constants/gameStatus.js';
-import { getGamerCardStats, formatCardNumber, exportGamerCard, PLAYER_TITLES } from '../services/gamerCard.js';
+import { cardTextContext, fitCardText, getGamerCardStats, formatCardNumber, exportGamerCard, PLAYER_TITLES } from '../services/gamerCard.js';
 
 const props = defineProps({
   username: { type: String, default: '' },
@@ -115,12 +115,12 @@ const summaryWidth = computed(() => compact.value ? width.value - margin.value *
 const identity = computed(() => {
   const totalWidth = compact.value ? 390 : 730;
   const emailSize = compact.value ? 18 : 19;
-  const email = fitText(props.username ? '– @' + props.username : props.email, compact.value ? 220 : 320, emailSize, 1, 500)[0] || '';
-  const context = textContext();
+  const email = fitCardText(props.username ? '– @' + props.username : props.email, compact.value ? 220 : 320, emailSize, 1, 500)[0] || '';
+  const context = cardTextContext();
   context.font = `500 ${emailSize}px Arial`;
   const emailWidth = email ? context.measureText(email).width + 14 : 0;
   const nameSize = compact.value ? 38 : 44;
-  const name = fitText(props.name, totalWidth - emailWidth, nameSize, 1, 800)[0] || '';
+  const name = fitCardText(props.name, totalWidth - emailWidth, nameSize, 1, 800)[0] || '';
   context.font = `800 ${nameSize}px Arial`;
   return { name, email, emailX: 162 + context.measureText(name).width + 14 };
 });
@@ -149,42 +149,8 @@ const description = computed(() => t('gamerCard.accessibleSummary', {
   favoriteGame: stats.value.favoriteGame?.title || t('gamerCard.noData'),
   favoriteGenre: stats.value.favoriteGenre?.name || t('gamerCard.noData'),
 }));
-const favoriteLines = computed(() => fitText(stats.value.favoriteGame?.title || t('common.noDataYet'), compact.value ? 512 : 436, 31, 2));
-const genreLines = computed(() => fitText(stats.value.favoriteGenre?.name || t('common.noDataYet'), compact.value ? 400 : 364, 31, 2));
-
-function textContext() {
-  if (typeof document !== 'undefined') return document.createElement('canvas').getContext('2d');
-  return { font: '', measureText(value) {
-    const size = Number(this.font.match(/(\d+)px/)?.[1] || 31);
-    return { width: Array.from(value).length * size * 0.56 };
-  } };
-}
-
-function fitText(value, maxWidth, fontSize, maxLines = 1, fontWeight = 700) {
-  const context = textContext();
-  context.font = `${fontWeight} ${fontSize}px Arial`;
-  const lines = [];
-  let remaining = String(value).replace(/\s+/g, ' ').trim();
-  while (remaining && lines.length < maxLines) {
-    let line = remaining;
-    if (context.measureText(line).width <= maxWidth) {
-      lines.push(line);
-      break;
-    }
-    const characters = Array.from(line);
-    while (characters.length && context.measureText(characters.join('') + '…').width > maxWidth) characters.pop();
-    line = characters.join('');
-    if (lines.length === maxLines - 1) {
-      lines.push(line.trimEnd() + '…');
-      break;
-    }
-    const space = line.lastIndexOf(' ');
-    if (space > line.length / 2) line = line.slice(0, space);
-    lines.push(line);
-    remaining = remaining.slice(line.length).trim();
-  }
-  return lines;
-}
+const favoriteLines = computed(() => fitCardText(stats.value.favoriteGame?.title || t('common.noDataYet'), compact.value ? 512 : 436, 31, 2));
+const genreLines = computed(() => fitCardText(stats.value.favoriteGenre?.name || t('common.noDataYet'), compact.value ? 400 : 364, 31, 2));
 
 function onAvatarPreviewError() {
   avatarPreviewLoaded.value = false;

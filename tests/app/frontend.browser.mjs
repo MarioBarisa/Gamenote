@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { mockTurnstile } from './turnstile.browser.mjs';
 import { expect } from '@playwright/test';
 import { GAME_STATUS } from '../../src/constants/gameStatus.js';
 import { PROGRESS_MODES } from '../../src/constants/progressModes.js';
@@ -55,6 +56,7 @@ export async function checkFrontend(browser, origin, artifacts) {
     }
     return route.abort();
   });
+  await mockTurnstile(context);
   try {
     await page.goto(origin + '__audit?smoke');
     await page.waitForFunction(() => window.auditReady);

@@ -99,6 +99,16 @@ const router = createRouter({
       component: () => import('../views/Profile.vue')
     },
     {
+      path: '/recap/:username',
+      name: 'recap',
+      meta: { requiresAuth: true },
+      component: () => import('../views/Recap.vue')
+    },
+    {
+      path: '/rewind/:username',
+      redirect: to => ({ name: 'recap', params: to.params, query: to.query, hash: to.hash })
+    },
+    {
       path: '/theme-settings',
       name: 'theme-settings',
       meta: { requiresAuth: true },

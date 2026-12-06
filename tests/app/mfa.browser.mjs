@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { mockTurnstile, webAuthPath } from './turnstile.browser.mjs';
 
 const require = createRequire(import.meta.url);
 const { expect } = require('@playwright/test');
 
-export const mfaHtml = `<!doctype html><html><body><div id="app"></div><script type="module">
+export const mfaHtml = `<!doctype html><html lang="hr"><body><div id="app"></div><script type="module">
 const { supabase } = await import('/src/supabase.js');
 history.replaceState({}, '', '/profile');
 const user = {id:'mfa-user', email:'mfa@example.test', user_metadata:{name:'MFA korisnik'}, factors:[]};
@@ -26,7 +27,8 @@ supabase.auth.onAuthStateChange = handler => {
   listeners.add(handler);
   return {data:{subscription:{unsubscribe:()=>listeners.delete(handler)}}};
 };
-supabase.auth.signInWithPassword = async () => {
+supabase.auth.setSession = async ({access_token, refresh_token}) => {
+  if (access_token !== 'fixture-web-access' || refresh_token !== 'fixture-web-refresh') throw new Error('testna sesija');
   emit('SIGNED_IN', pack('aal1'));
   return {data:{session}};
 };
@@ -68,6 +70,12 @@ export async function checkMfa(browser, origin) {
     await context.route('**/*', async route => {
       const request = route.request();
       const url = new URL(request.url());
+      if (url.pathname === webAuthPath) {
+        const body = request.postDataJSON();
+        assert.equal(body.action, 'login');
+        assert.match(body.token, /^fixture-login-/);
+        return route.fulfill({ json: { session: { access_token: 'fixture-web-access', refresh_token: 'fixture-web-refresh' } } });
+      }
       if (url.pathname.startsWith('/auth/v1/token')) {
         if (request.postDataJSON().password !== 'fixture-password') {
           return route.fulfill({ status: 400, json: { error_code: 'invalid_credentials', message: 'Invalid login credentials' } });
@@ -91,6 +99,7 @@ export async function checkMfa(browser, origin) {
       if (url.origin === new URL(origin).origin && !url.pathname.startsWith('/.netlify/functions/')) return route.continue();
       return route.fulfill({ json: { results: [], items: [] } });
     });
+    await mockTurnstile(context);
     await page.goto(origin + '__mfa');
     const settings = page.getByRole('button', { name: 'TOTP postavke', exact: true });
     await expect(settings.locator('svg')).toHaveAttribute('viewBox', '0 0 24 24');

@@ -15,7 +15,7 @@
         </div>
 
 <div v-if="successMessage" role="status" class="alert alert-success mb-4">{{ successMessage }}</div>
-        <form @submit.prevent="handleSignup" class="flex flex-col gap-4">
+        <form method="post" @submit.prevent="handleSignup" class="flex flex-col gap-4">
           <div class="form-control">
             <label class="label" for="signup-username">
               <span class="label-text">{{ $t('signUp.displayName') }}</span>
@@ -106,10 +106,12 @@
             <p id="signup-confirm-password-error" v-if="fieldErrors.confirmPassword" role="alert" class="text-error text-sm mt-1">{{ fieldErrors.confirmPassword }}</p>
           </div>
 
+          <TurnstileChallenge ref="challenge" v-model="challengeToken" action="signup" />
+
           <button
             type="submit"
             class="btn btn-primary w-full btn-lg mt-2"
-            :disabled="loading"
+            :disabled="loading || !challengeToken"
           >
             <span v-if="loading" class="loading loading-spinner loading-sm"></span>
             <span>{{ $t('common.createAccount') }}</span>
@@ -132,6 +134,7 @@ import { t } from '../i18n/index.js';
 import { ref, computed, reactive, nextTick } from 'vue'
 import { useAuth } from '../services/useAuth'
 import GamenoteBanner from './GamenoteBanner.vue'
+import TurnstileChallenge from './TurnstileChallenge.vue'
 
 const { loading, errorMessage, successMessage, signUp } = useAuth()
 
@@ -140,6 +143,8 @@ const email = ref('')
 const password = ref('')
 const confirmPassword = ref('')
 const showPassword = ref(false)
+const challenge = ref(null)
+const challengeToken = ref('')
 
 const fieldErrors = reactive({
   name: '',
@@ -187,11 +192,19 @@ function validateAll() {
 }
 
 async function handleSignup() {
+  if (loading.value) return
   if (!validateAll()) {
     await nextTick();
     document.querySelector('[aria-invalid="true"]')?.focus();
     return
   }
-  await signUp(email.value, password.value, name.value)
+  if (!challengeToken.value) return
+  const token = challengeToken.value
+  challengeToken.value = ''
+  try {
+    await signUp(email.value, password.value, name.value, token)
+  } finally {
+    challenge.value?.reset()
+  }
 }
 </script>

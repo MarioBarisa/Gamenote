@@ -1,6 +1,16 @@
 import { normalizeTitle, canonicalPlatform, relatedGameTitles } from './importerMatching.js';
 import { importerStatus } from './importerStatus.js';
 
+const playDate = new Intl.DateTimeFormat('en', {
+  timeZone: 'Europe/Zagreb', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+function calendarDate(instant) {
+  if (!Number.isFinite(instant)) return null;
+  const { year, month, day } = Object.fromEntries(playDate.formatToParts(instant).map(({ type, value }) => [type, value]));
+  return `${year}-${month}-${day}`;
+}
+
 export function platformName(category) {
   if (category === 'ps5_native_game') return 'PlayStation 5';
   if (category === 'ps4_game') return 'PlayStation 4';
@@ -60,6 +70,9 @@ export function buildPsnPatch(game, existing = {}) {
 
 export function buildPsnRow(userId, game, extras) {
   const status = importerStatus(extras, game.trophiesEarned, game.trophiesTotal);
+  const start = Date.parse(game.firstPlayed);
+  const end = Date.parse(game.lastPlayed);
+  const endBeforeStart = end < start;
   return {
     ...buildPsnPatch(game),
     user_id: userId,
@@ -67,8 +80,8 @@ export function buildPsnRow(userId, game, extras) {
     platform: platformName(game.platformCategory),
     rating: extras.rating > 0 ? extras.rating : null,
     notes: extras.notes || '',
-    start_date: game.firstPlayed || null,
-    end_date: status === 'completed' ? game.lastPlayed || null : null,
+    start_date: calendarDate(start),
+    end_date: status === 'completed' && !endBeforeStart ? calendarDate(end) : null,
     status,
     currently_playing: status === 'playing',
     game_api_id: null,

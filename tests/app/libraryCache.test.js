@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getCachedGames, invalidateGames } from '../../src/services/libraryCache.js';
+import { getCachedGames, invalidateGames, onGamesInvalidated } from '../../src/services/libraryCache.js';
 
 function database(load) {
   return {
@@ -34,7 +34,7 @@ test('Cache istječe i invalidira se po korisniku', async context => {
   assert.deepEqual(await getCachedGames(supabase, 'cache-user'), [{ id: 4 }]);
 });
 
-test('Promjena tijekom dohvata odbacuje stari rezultat i dijeli ponovljeni zahtjev', async () => {
+test('Promjena tijekom dohvata obavještava prikaze i dijeli ponovljeni zahtjev', async context => {
   let reads = 0;
   let finishFirst;
   const supabase = database(() => {
@@ -46,7 +46,10 @@ test('Promjena tijekom dohvata odbacuje stari rezultat i dijeli ponovljeni zahtj
   const parallel = getCachedGames(supabase, 'parallel-user', { force: true });
   assert.equal(first, parallel);
   assert.equal(reads, 1);
+  const listeners = [];
+  context.after(onGamesInvalidated(userId => listeners.push(userId)));
   invalidateGames('parallel-user');
+  assert.deepEqual(listeners, ['parallel-user']);
   finishFirst(result('old'));
   assert.deepEqual(await first, [{ id: 'new' }]);
   assert.deepEqual(await parallel, [{ id: 'new' }]);

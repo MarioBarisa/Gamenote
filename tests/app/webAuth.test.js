@@ -1,0 +1,223 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { createHandler, MAX_BODY_BYTES } = require('../../netlify/functions/web-auth.js');
+const env = {
+  TURNSTILE_SECRET_KEY: 'fixture-secret',
+  TURNSTILE_ALLOWED_HOSTNAMES: ' gamenote.eu, staging.gamenote.eu ',
+  VITE_SUPABASE_URL: 'https://supabase.fixture.test',
+  VITE_SUPABASE_ANON_KEY: 'public-fixture-key',
+};
+const login = { action: 'login', email: 'person@example.test', password: 'fixture-password', token: 'fixture-challenge' };
+const signup = { ...login, action: 'signup', name: ' Igrač ' };
+const verified = { success: true, action: 'login', hostname: 'gamenote.eu' };
+const user = { id: 'fixture-user', email: login.email };
+const session = { access_token: 'fixture-access', refresh_token: 'fixture-refresh' };
+
+function event(payload, options = {}) {
+  return {
+    httpMethod: 'POST',
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+    body: JSON.stringify(payload),
+    ...options,
+  };
+}
+
+function fixture(verify, auth, settings = env) {
+  const calls = [];
+  const handler = createHandler(settings, async (url, options) => {
+    const target = new URL(url);
+    calls.push({ target, options, body: JSON.parse(options.body) });
+    if (target.hostname === 'challenges.cloudflare.com') return verify();
+    assert.equal(target.origin, env.VITE_SUPABASE_URL);
+    return auth();
+  });
+  return { handler, calls };
+}
+
+function check(response, status, body) {
+  assert.equal(response.statusCode, status);
+  assert.equal(response.headers['cache-control'], 'no-store');
+  assert.deepEqual(JSON.parse(response.body), body);
+}
+
+test('web auth provjerava Siteverify prije Supabase prijave i vraća samo tokene', async () => {
+  const { handler, calls } = fixture(
+    () => Response.json(verified),
+    () => Response.json({ ...session, expires_in: 3600, token_type: 'bearer', user }),
+  );
+  check(await handler(event(login)), 200, { session });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].target.href, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+  assert.deepEqual(calls[0].body, { secret: env.TURNSTILE_SECRET_KEY, response: login.token });
+  assert.equal(calls[0].options.redirect, 'error');
+  assert.equal(calls[1].target.pathname, '/auth/v1/token');
+  assert.equal(calls[1].target.searchParams.get('grant_type'), 'password');
+  assert.equal(new Headers(calls[1].options.headers).get('apikey'), env.VITE_SUPABASE_ANON_KEY);
+  assert.equal(calls[1].body.email, login.email);
+  assert.equal(calls[1].body.password, login.password);
+});
+
+test('web registracija zadržava ime i zadani Supabase tok potvrde', async () => {
+  for (const withSession of [false, true]) {
+    const { handler, calls } = fixture(
+      () => Response.json({ ...verified, action: 'signup', hostname: 'staging.gamenote.eu' }),
+      () => Response.json(withSession ? { ...session, expires_in: 3600, user } : user),
+    );
+    check(await handler(event(signup)), 200, { session: withSession ? session : null });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].target.pathname, '/auth/v1/signup');
+    assert.equal(calls[1].target.search, '');
+    assert.deepEqual(calls[1].body.data, { name: 'Igrač' });
+    assert.equal(calls[1].body.email, signup.email);
+    assert.equal(calls[1].body.password, signup.password);
+  }
+});
+
+test('Netlify web auth odvaja IP limite prijave i registracije', async () => {
+  const secretKey = 'sb_secret_auth_fixture';
+  const outbound = [];
+  const handler = createHandler({ ...env, SUPABASE_WEB_AUTH_SECRET_KEY: secretKey }, async (url, options) => {
+    const target = new URL(url);
+    const headers = new Headers(options.headers);
+    const body = JSON.parse(options.body);
+    if (target.href === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+      assert.equal(headers.has('sb-forwarded-for'), false);
+      assert.equal(headers.has('apikey'), false);
+      return Response.json({ ...verified, action: body.response });
+    }
+    assert.equal(target.origin, env.VITE_SUPABASE_URL);
+    assert.equal(headers.get('apikey'), secretKey);
+    outbound.push([target.pathname, headers.get('sb-forwarded-for')]);
+    if (target.pathname === '/auth/v1/signup') {
+      assert.deepEqual(body.data, { name: 'Igrač' });
+      return Response.json(user);
+    }
+    return Response.json({ ...session, expires_in: 3600, token_type: 'bearer', user });
+  }, { forwardClientIp: true });
+
+  const headers = {
+    'content-type': 'application/json',
+    'x-forwarded-for': '203.0.113.200',
+    'sb-forwarded-for': '203.0.113.201',
+  };
+  const [signedIn, signedUp] = await Promise.all([
+    handler(event({ ...login, token: 'login' }, { headers }), '192.0.2.1'),
+    handler(event({ ...signup, token: 'signup' }, { headers }), '2001:db8::2'),
+  ]);
+  check(signedIn, 200, { session });
+  check(signedUp, 200, { session: null });
+  assert.deepEqual(outbound.sort(), [['/auth/v1/signup', '2001:db8::2'], ['/auth/v1/token', '192.0.2.1']]);
+});
+
+test('Netlify web auth traži serverski ključ i valjanu adresu', async context => {
+  context.mock.method(console, 'info', () => {});
+  for (const [key, ip] of [
+    [undefined, '192.0.2.1'],
+    ['sb_publishable_wrong', '192.0.2.1'],
+    ['sb_secret_auth_fixture', undefined],
+    ['sb_secret_auth_fixture', '192.0.2.1, 192.0.2.2'],
+  ]) {
+    const handler = createHandler({ ...env, SUPABASE_WEB_AUTH_SECRET_KEY: key },
+      () => assert.fail('Nedostaje pouzdana konfiguracija'), { forwardClientIp: true });
+    check(await handler(event(login), ip), 503, { error: 'auth_unavailable' });
+  }
+});
+
+test('web auth odbija neispravne zahtjeve prije vanjskog poziva', async context => {
+  context.mock.method(console, 'info', () => {});
+  const { handler, calls } = fixture(() => assert.fail('Siteverify'), () => assert.fail('Supabase'));
+  const cases = [
+    [event(login, { httpMethod: 'GET' }), 405, 'invalid_request'],
+    [event(login, { headers: { 'content-type': 'text/plain' } }), 415, 'invalid_request'],
+    [event(login, { body: '{invalid' }), 400, 'invalid_request'],
+    [event(login, { body: 'é'.repeat(MAX_BODY_BYTES / 2 + 1) }), 413, 'invalid_request'],
+    [event(login, { isBase64Encoded: true }), 413, 'invalid_request'],
+    [event(null), 400, 'invalid_request'],
+    [event([login]), 400, 'invalid_request'],
+    [event({ ...login, action: 'reset' }), 400, 'invalid_request'],
+    [event({ ...login, email: 'not-an-email' }), 400, 'invalid_request'],
+    [event({ ...login, password: 123 }), 400, 'invalid_request'],
+    [event({ ...signup, name: ' ' }), 400, 'invalid_request'],
+    [event({ ...signup, emailRedirectTo: 'https://example.test' }), 400, 'invalid_request'],
+    [event({ ...login, token: undefined }), 400, 'challenge_required'],
+    [event({ ...login, token: 'x'.repeat(2049) }), 400, 'challenge_required'],
+  ];
+  for (const [request, status, error] of cases) check(await handler(request), status, { error });
+  assert.deepEqual(calls, []);
+});
+
+test('istekao, iskorišten, pogrešno vezan i nedostupan Turnstile ne poziva Supabase', async context => {
+  context.mock.method(console, 'info', () => {});
+  const denied = code => () => Response.json({ success: false, 'error-codes': [code] });
+  const cases = [
+    ['istekao', denied('timeout-or-duplicate'), 400, 'challenge_expired'],
+    ['nevaljan', denied('invalid-input-response'), 400, 'challenge_failed'],
+    ['pogrešna radnja', () => Response.json({ ...verified, action: 'signup' }), 403, 'challenge_failed'],
+    ['pogrešan hostname', () => Response.json({ ...verified, hostname: 'gamenote.eu.example.test' }), 403, 'challenge_failed'],
+    ['nepotpun', () => Response.json({ success: true }), 403, 'challenge_failed'],
+    ['neispravan success', () => Response.json({ ...verified, success: 'true' }), 503, 'challenge_unavailable'],
+    ['kvar Cloudflarea', denied('internal-error'), 503, 'challenge_unavailable'],
+    ['HTTP kvar', () => new Response(null, { status: 503 }), 503, 'challenge_unavailable'],
+    ['prekoračeno vrijeme', () => { throw new DOMException('timeout', 'TimeoutError'); }, 503, 'challenge_unavailable'],
+  ];
+  for (const [name, outcome, status, error] of cases) {
+    const { handler, calls } = fixture(outcome, () => assert.fail('Supabase'));
+    check(await handler(event(login)), status, { error });
+    assert.equal(calls.length, 1, name);
+  }
+  let first = true;
+  const { handler, calls } = fixture(
+    () => {
+      if (!first) return denied('timeout-or-duplicate')();
+      first = false;
+      return Response.json(verified);
+    },
+    () => Response.json({ ...session, expires_in: 3600, user }),
+  );
+  check(await handler(event(login)), 200, { session });
+  check(await handler(event(login)), 400, { error: 'challenge_expired' });
+  assert.deepEqual(calls.map(call => call.target.hostname), [
+    'challenges.cloudflare.com', 'supabase.fixture.test', 'challenges.cloudflare.com',
+  ]);
+});
+
+test('web auth bez potrebne serverske konfiguracije odbija prijavu i registraciju', async context => {
+  context.mock.method(console, 'info', () => {});
+  for (const [variable, value, error] of [
+    ['TURNSTILE_SECRET_KEY', undefined, 'challenge_unavailable'],
+    ['TURNSTILE_ALLOWED_HOSTNAMES', ' , ', 'challenge_unavailable'],
+    ['VITE_SUPABASE_URL', undefined, 'auth_unavailable'],
+    ['VITE_SUPABASE_ANON_KEY', undefined, 'auth_unavailable'],
+  ]) {
+    const { handler, calls } = fixture(
+      () => assert.fail('Siteverify'),
+      () => assert.fail('Supabase'),
+      { ...env, [variable]: value },
+    );
+    check(await handler(event(login)), 503, { error });
+    check(await handler(event(signup)), 503, { error });
+    assert.deepEqual(calls, [], variable);
+  }
+});
+
+test('web auth vraća poznate kategorije bez zapisa osjetljivih vrijednosti', async context => {
+  const log = context.mock.method(console, 'info', () => {});
+  for (const [providerStatus, providerCode, status, error] of [
+    [400, 'invalid_credentials', 401, 'invalid_credentials'],
+    [400, 'email_not_confirmed', 403, 'email_not_confirmed'],
+    [400, 'user_banned', 403, 'auth_refused'],
+    [422, 'signup_disabled', 403, 'auth_refused'],
+    [429, 'over_request_rate_limit', 429, 'rate_limited'],
+    [500, 'unexpected_failure', 503, 'auth_unavailable'],
+  ]) {
+    const { handler } = fixture(
+      () => Response.json(verified),
+      () => Response.json({ error_code: providerCode, message: login.password }, { status: providerStatus }),
+    );
+    check(await handler(event(login)), status, { error });
+    assert.deepEqual(log.mock.calls.at(-1).arguments, ['[web-auth]', error]);
+  }
+});

@@ -169,6 +169,18 @@ test('Gamenote metapodaci prepoznaju izvorni naziv s obljetnicom', async () => {
   assert.equal(metadata.game_api_id, 'genshin');
 });
 
+test('PSN uvoz sprema zagrebačke kalendarske datume igranja', () => {
+  const game = {
+    name: 'Fixture PSN', platformCategory: 'ps5_native_game', trophiesEarned: 4, trophiesTotal: 4,
+    firstPlayed: '2026-07-31T22:30:00Z', lastPlayed: '2026-12-14T23:30:00Z',
+  };
+  const row = buildPsnRow(userId, game, {});
+  assert.equal(row.start_date, '2026-08-01');
+  assert.equal(row.end_date, '2026-12-15');
+  const reversed = buildPsnRow(userId, { ...game, lastPlayed: '2026-07-31T22:15:00Z' }, {});
+  assert.equal(reversed.end_date, null);
+});
+
 test('PSN naziv s obljetnicom zadržava trofeje odgovarajuće platforme', () => {
   const ps4 = { trophyTitleName: 'Genshin Impact', trophyTitlePlatform: 'PS4', npCommunicationId: 'ps4' };
   const ps5 = { ...ps4, trophyTitlePlatform: 'PS5', npCommunicationId: 'ps5' };

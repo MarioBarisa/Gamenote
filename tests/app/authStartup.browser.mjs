@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { mockTurnstile } from './turnstile.browser.mjs';
 
 const require = createRequire(import.meta.url);
 const { expect } = require('@playwright/test');
@@ -79,6 +80,7 @@ export async function checkAuthStartup(browser, origin, artifacts) {
       if (url.pathname.startsWith('/rest/v1/')) return route.fulfill({ json: [], headers: { 'content-range': '*/0' } });
       return route.fulfill({ json: { results: [], items: [], icons: {} } });
     });
+    await mockTurnstile(page);
     await page.goto(origin + '__startup');
     await page.waitForFunction(() => window.startupMounted);
     return { page, context };

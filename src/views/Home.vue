@@ -8,6 +8,7 @@
     <LandingView v-if="!userStore.isLoggedIn" />
 
     <template v-if="userStore.authReady && userStore.isLoggedIn">
+      <RecapEntry banner />
       <section v-if="themeStore.showNewsWidget"
         class="hero py-8 sm:py-12 bg-base-300 rounded-box mb-6 sm:mb-10">
         <gameN />
@@ -111,12 +112,14 @@ import { useThemeStore } from '../stores/theme';
 import GameCard from '../components/GameCard.vue';
 import gameN from '../components/gameN.vue';
 import LandingView from './LandingView.vue';
+import RecapEntry from '../components/RecapEntry.vue';
 
 export default {
   components: {
     GameCard,
     gameN,
-    LandingView
+    LandingView,
+    RecapEntry
   },
   setup() {
     const userStore = useUserStore();

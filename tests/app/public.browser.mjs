@@ -292,6 +292,12 @@ try {
     assert.equal(response.status, 200);
     assert.ok(!response.headers.get('content-type').includes('text/html'));
   }
+  const association = await fetch(origin + '/.well-known/apple-app-site-association', { redirect: 'manual' });
+  assert.equal(association.status, 200);
+  const associationData = await association.json();
+  assert.deepEqual(Object.keys(associationData), ['webcredentials']);
+  assert.equal(associationData.webcredentials.apps.length, 1);
+  assert.match(associationData.webcredentials.apps[0], /^[A-Z0-9]{10}\.eu\.gamenote\.ios$/);
   for (const path of ['/privacy', '/tos']) {
     const html = await (await fetch(origin + path)).text();
     assert.match(html, /<h1/);

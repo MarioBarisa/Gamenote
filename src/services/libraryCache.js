@@ -37,10 +37,7 @@ export function getCachedGames(supabase, userId, { force = false } = {}) {
 export function invalidateGames(userId) {
   cache.delete(userId);
   const load = pending.get(userId);
-  if (load) {
-    load.outdated = true;
-    return;
-  }
+  if (load) load.outdated = true;
   for (const listener of listeners) listener(userId);
 }
 
@@ -49,9 +46,13 @@ export function onGamesInvalidated(listener) {
   return () => listeners.delete(listener);
 }
 
+export function hasGamesRealtime(userId) {
+  return connected.has(userId);
+}
+
 export function getFreshGames(userId, { maxAge = 300_000, requireRealtime = true } = {}) {
   const cached = cache.get(userId);
-  if ((!requireRealtime || connected.has(userId)) && cached && Date.now() - cached.fetchedAt < maxAge) return cached.rows;
+  if ((!requireRealtime || hasGamesRealtime(userId)) && cached && Date.now() - cached.fetchedAt < maxAge) return cached.rows;
   return null;
 }
 

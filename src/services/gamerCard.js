@@ -67,6 +67,40 @@ export function formatCardNumber(value) {
   return Number(value).toLocaleString(formatLocale.value, { maximumFractionDigits: 1 });
 }
 
+export function cardTextContext() {
+  if (typeof document !== 'undefined') return document.createElement('canvas').getContext('2d');
+  return { font: '', measureText(value) {
+    const size = Number(this.font.match(/(\d+)px/)?.[1] || 31);
+    return { width: Array.from(value).length * size * 0.56 };
+  } };
+}
+
+export function fitCardText(value, maxWidth, fontSize, maxLines = 1, fontWeight = 700) {
+  const context = cardTextContext();
+  context.font = `${fontWeight} ${fontSize}px Arial`;
+  const lines = [];
+  let remaining = String(value).replace(/\s+/g, ' ').trim();
+  while (remaining && lines.length < maxLines) {
+    let line = remaining;
+    if (context.measureText(line).width <= maxWidth) {
+      lines.push(line);
+      break;
+    }
+    const characters = Array.from(line);
+    while (characters.length && context.measureText(characters.join('') + '…').width > maxWidth) characters.pop();
+    line = characters.join('');
+    if (lines.length === maxLines - 1) {
+      lines.push(line.trimEnd() + '…');
+      break;
+    }
+    const space = line.lastIndexOf(' ');
+    if (space > line.length / 2) line = line.slice(0, space);
+    lines.push(line);
+    remaining = remaining.slice(line.length).trim();
+  }
+  return lines;
+}
+
 export async function exportGamerCard(svg) {
   // Izvoz koristi isti SVG kao pregled.
   const copy = svg.cloneNode(true);
