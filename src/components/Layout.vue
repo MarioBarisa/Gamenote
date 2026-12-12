@@ -168,8 +168,8 @@
       <footer class="footer sm:footer-horizontal bg-base-200 text-base-content gap-x-8 gap-y-4 px-5 py-4 sm:gap-y-5 sm:px-10 sm:py-6 border-t border-base-300">
         <aside class="gap-2.5 sm:gap-2">
           <router-link to="/" :aria-label="$t('common.gamenoteHome')">
-            <img :src="footerBannerUrl" loading="lazy" class="hidden sm:block h-10 w-auto" alt="Gamenote" />
-            <img :src="footerBannerUrl" loading="lazy" class="sm:hidden w-3/4 max-w-56 h-auto" alt="Gamenote" />
+            <img :src="footerBannerUrl" width="3697" height="722" loading="lazy" decoding="async" class="hidden sm:block h-10 w-auto" alt="Gamenote" />
+            <img :src="footerBannerUrl" width="3697" height="722" loading="lazy" decoding="async" class="sm:hidden w-3/4 max-w-56 h-auto" alt="Gamenote" />
           </router-link>
           <p class="text-xs sm:text-sm text-base-content/70 max-w-xs">
             {{ $t('layout.yourGamingJournal') }}
@@ -247,8 +247,8 @@ import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
 import { useUserStore } from '../stores/user';
 import { useThemeStore } from '../stores/theme';
 import { useRouter, useRoute } from 'vue-router';
-import bannerLightUrl from '../assets/newAssets/GamenoteBannerLightMode.png';
-import bannerDarkUrl from '../assets/newAssets/GamenoteBannerDarkMode.png';
+import bannerLightUrl from '../assets/newAssets/GamenoteBannerLightMode.webp';
+import bannerDarkUrl from '../assets/newAssets/GamenoteBannerDarkMode.webp';
 
 export default {
   components: { AppModal, CollectionNavIcon, GamenoteLogo, ProfileAvatar, KoFiBadge, LanguageSwitcher },

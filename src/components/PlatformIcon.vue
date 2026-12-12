@@ -1,10 +1,10 @@
 <template>
-  <Icon :icon="iconName" class="platform-icon" role="img" aria-hidden="false" :aria-label="name || $t('common.unknownPlatform')" />
+  <Icon :icon="platforms[iconName]" class="platform-icon" role="img" aria-hidden="false" :aria-label="name || $t('common.unknownPlatform')" />
 </template>
 
 <script>
-import '../services/localIcons.js';
-import { Icon } from '@iconify/vue';
+import platforms from '../assets/icons/platforms.json';
+import { Icon } from '@iconify/vue/offline';
 import { computed } from 'vue';
 
 const PLATFORM_ICONS = {
@@ -46,7 +46,7 @@ export default {
       return PLATFORM_ICONS[key] || 'game-icons:gamepad';
     });
 
-    return { iconName };
+    return { iconName, platforms };
   }
 };
 </script>

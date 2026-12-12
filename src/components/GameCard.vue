@@ -18,6 +18,9 @@
         :src="getGameImage(game)"
         :alt="game.title"
         class="w-full h-full object-cover"
+        :width="marquee ? 300 : 264"
+        :height="marquee ? 150 : 374"
+        :fetchpriority="marquee ? 'low' : undefined"
         decoding="async"
         @error="posterError"
         :loading="lazy ? 'lazy' : undefined"
@@ -169,9 +172,7 @@ import { cardProgress } from '../services/cardProgress.js';
 import { GAME_STATUS_MAP } from '../constants/gameStatus';
 import PlatformIcon from './PlatformIcon.vue';
 import GenreIcon from './GenreIcon.vue';
-
-// Učitaj efekt tek nakon uključivanja.
-let hoverTiltLoading = null;
+import { ensureHoverTilt, tiltAttributes } from '../services/hoverTilt.js';
 
 export default {
   name: 'GameCard',
@@ -213,13 +214,6 @@ export default {
     const themeStore = useThemeStore();
     const showNotesModal = ref(false);
 
-    const ensureHoverTilt = () => {
-      if (typeof customElements === 'undefined' || customElements.get('hover-tilt') || hoverTiltLoading) return;
-      hoverTiltLoading = import('hover-tilt/web-component').catch(error => {
-        hoverTiltLoading = null;
-        console.error('TCG efekt nije moguće učitati.', error);
-      });
-    };
     watch(
       () => (props.tcg ?? themeStore.tcgMode) && !props.noTcg,
       (on) => { if (on) ensureHoverTilt(); },
@@ -261,18 +255,7 @@ export default {
       return null;
     },
     tiltAttrs() {
-      const glareHue = { gold: '45', holo: '270', prism: '180' };
-      return {
-        'tilt-factor': '1.4',
-        'scale-factor': '1.04',
-        shadow: true,
-        'shadow-blur': '18',
-        'glare-intensity': '0.4',
-        'glare-hue': glareHue[this.foilVariant] || '270',
-        'blend-mode': 'overlay',
-        'spring-options': '{"stiffness": 0.25, "damping": 0.75}',
-        'exit-delay': '120'
-      };
+      return tiltAttributes(this.foilVariant);
     },
     genreList() {
       const game = this.game;

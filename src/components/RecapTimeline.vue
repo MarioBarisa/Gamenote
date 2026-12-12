@@ -76,7 +76,8 @@ function month(value, length) {
 .recap-month-label { text-align: center; font-size: clamp(.52rem, 1.7vw, .75rem); margin-block-start: .35rem; }
 .recap-bars { height: var(--plot-height); display: flex; justify-content: center; align-items: end; gap: min(.2rem, 12%); }
 .recap-active-month { background: color-mix(in oklab, var(--color-base-content) 7%, transparent); }
-.recap-bars div { width: min(36%, .85rem); border-radius: .2rem .2rem 0 0; transform-origin: bottom; animation: recap-bar .45s ease-out both; animation-delay: calc(var(--month-index) * 28ms); }
+.recap-bars div { width: min(36%, .85rem); border-radius: .2rem .2rem 0 0; transform-origin: bottom; animation: recap-bar .66s cubic-bezier(.23,.85,.32,1.09) both; animation-delay: calc(var(--month-index) * 34ms); }
+.recap-bars div + div { animation-delay: calc(var(--month-index) * 34ms + 78ms); }
 @keyframes recap-bar { from { transform: scaleY(0); } }
 @media (prefers-reduced-motion: reduce) { .recap-bars div { animation: none; } }
 @media (forced-colors: active) {

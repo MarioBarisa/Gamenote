@@ -204,6 +204,11 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
     await expect(modal.getByRole('heading', { name: 'Gamenote Recap 2026' })).toBeVisible();
     await expect(modal.getByText(/January 1, 2026.*December 14, 2026/)).toHaveCount(0);
     const year = modal.locator('.recap-year');
+    const yearFont = element => {
+      const style = getComputedStyle(element);
+      return [style.fontFamily, style.fontWeight, (parseFloat(style.letterSpacing) / parseFloat(style.fontSize)).toFixed(3)];
+    };
+    const introFont = await year.evaluate(yearFont);
     const surface = () => year.evaluate(element => {
       const style = getComputedStyle(element);
       return {
@@ -212,6 +217,8 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
       };
     });
     assert.equal((await surface()).animation, 'none');
+    const stage = modal.locator('.year-stage');
+    await expect(stage).toHaveCSS('animation-name', 'none');
     for (const theme of ['light', 'dark']) {
       await page.evaluate(value => document.documentElement.setAttribute('data-theme', value), theme);
       await expect(modal.locator('.recap-hero')).toHaveCSS('background-image', 'none');
@@ -248,6 +255,8 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await expect.poll(async () => (await surface()).animation).toMatch(/^recap-color-drift(?:-[a-f0-9]+)?$/);
     assert.equal((await surface()).iterations, 'infinite');
+    await expect(stage).toHaveCSS('animation-name', /^year-pop/);
+    await expect(stage).toHaveCSS('animation-iteration-count', '1');
     const firstPosition = (await surface()).position;
     await expect.poll(async () => (await surface()).position).not.toBe(firstPosition);
     const yearFrames = [];
@@ -296,7 +305,7 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
         const [animation] = spark.getAnimations();
         durations.add(animation.effect.getTiming().duration);
         animation.pause();
-        animation.currentTime = 640;
+        animation.currentTime = animation.effect.getTiming().delay + animation.effect.getTiming().duration * .46;
       }
       const outsidePane = sparks.filter(spark => {
         if (Number(getComputedStyle(spark).opacity) < .25) return false;
@@ -308,7 +317,52 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
     assert.equal(geometry.outsidePane, 0, 'Konfeti moraju stati u vidljivo područje modala');
     assert.equal(geometry.originsOutside, 72, 'Svaki konfet kreće izvan kartice');
     assert.ok(geometry.durations > 1, 'Trajanja konfeta moraju se razlikovati');
+    assert.deepEqual(await modal.locator('.recap-card-year').evaluate(yearFont), introFont);
+    const tilt = modal.locator('hover-tilt.recap-tilt');
+    if (await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)) {
+      const tiltSurface = tilt.locator('[part="tilt"]');
+      await expect(tiltSurface).toBeVisible();
+      await tilt.hover({ position: { x: 65, y: 120 } });
+      await expect.poll(() => tiltSurface.evaluate(element => Number(getComputedStyle(element).getPropertyValue('--hover-tilt-x')))).toBeLessThan(.35);
+      await expect.poll(() => modal.locator('.card-arrival').evaluate(element => getComputedStyle(element, '::after').opacity)).toBe('0');
+      await expect.poll(() => tilt.locator('.recap-foil').evaluate(element => Number(getComputedStyle(element).opacity))).toBeGreaterThan(.1);
+    }
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(tilt).toHaveCount(0);
+    const shareButton = modal.getByRole('button', { name: 'Share PNG' });
+    await expect(shareButton).toBeEnabled();
+    const sharedDuringClick = await shareButton.evaluate(button => {
+      Object.defineProperty(navigator, 'canShare', { configurable: true, value: data => data.files[0].type === 'image/png' });
+      Object.defineProperty(navigator, 'share', { configurable: true, value: async ({ files }) => {
+        window.sharedFile = files[0];
+        const image = await createImageBitmap(files[0]);
+        window.sharedCard = [files[0].name, image.width, image.height];
+        image.close();
+      } });
+      button.click();
+      return window.sharedFile instanceof File;
+    });
+    assert.equal(sharedDuringClick, true);
+    await expect.poll(() => page.evaluate(() => window.sharedCard)).toEqual(['gamenote-recap-2026.png', 1440, 1440]);
+    await expect(shareButton).toBeEnabled();
+    await page.evaluate(async () => {
+      const { useThemeStore } = await import('/src/stores/theme.js');
+      useThemeStore().setTheme('light');
+    });
+    await page.evaluate(() => {
+      delete navigator.share;
+      Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => false });
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        write: async items => {
+          const image = await items[0].getType('image/png');
+          window.copiedCard = image.size;
+          window.previousSize = window.sharedFile.size;
+        },
+      } });
+    });
+    await shareButton.click();
+    await expect(modal.getByText('PNG copied. Paste it into a message.')).toBeVisible();
+    assert.ok(await page.evaluate(() => window.copiedCard > 0 && window.copiedCard !== window.previousSize));
     await page.keyboard.press('Escape');
     await expect(modal).toHaveCount(0);
     await expect(open).toBeFocused();
@@ -364,6 +418,8 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
     await expect(page.getByRole('link', { name: 'Neon Garden' })).toHaveAttribute('href', '/game/a');
     await expect(page.getByRole('link', { name: 'Late Orbit' })).toHaveAttribute('href', '/game/c');
     await next('Your game of the year');
+    await expect(page.locator('.winner-award')).toBeVisible();
+    await expect(page.locator('.recap-segment.current')).toHaveCount(1);
     await expect(page.getByText('PlayStation 5', { exact: true })).toBeVisible();
     await expect(page.getByText('73 h', { exact: true })).toBeVisible();
     await expect(page.getByText('Saved trophies', { exact: true })).toBeVisible();
@@ -396,6 +452,10 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
     await expect(card.locator('path[d^="M40 131"]')).toHaveCount(0);
     await expect(card.locator('svg.recap-card-genre')).toHaveAttribute('width', '30');
     await expect(card.locator('svg.platform-icon')).toHaveCount(0);
+    await expect(page.locator('hover-tilt.recap-tilt')).toHaveCount(0);
+    const arrival = page.locator('.recap-tilt');
+    await expect(arrival).toHaveCSS('animation-name', /^land/);
+    await arrival.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
     const mobileSize = await card.boundingBox();
     assert.ok(mobileSize.width <= 390 && Math.abs(mobileSize.width - mobileSize.height) < 1);
     const confetti = page.locator('.recap-confetti');
@@ -405,6 +465,7 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
     await expect(confetti.locator('.recap-spark').first()).toHaveCSS('animation-iteration-count', '1');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(confetti).toBeHidden();
+    await expect(arrival).toHaveCSS('animation-name', 'none');
     await page.setViewportSize({ width: 1440, height: 900 });
     const desktopSize = await card.boundingBox();
     assert.ok(desktopSize.width > mobileSize.width && desktopSize.width <= 528, 'Desktop kartica mora stati u manji kvadrat');
@@ -412,12 +473,15 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
     await expect(card.locator('.recap-poster-fallback')).toBeVisible();
     assert.ok(coverRequests > 0);
     await expect.poll(() => Boolean(releaseCover)).toBe(true);
+    const pendingShare = page.getByRole('button', { name: 'Share PNG' });
+    await expect(pendingShare).toBeDisabled();
     const download = page.waitForEvent('download');
     const downloadButton = page.getByRole('button', { name: 'Download PNG' });
     await downloadButton.click();
     await expect(downloadButton).toBeDisabled();
     releaseCover();
     const file = await download;
+    await expect(pendingShare).toBeEnabled();
     assert.equal(file.suggestedFilename(), 'gamenote-recap-2026.png');
     const bytes = await readFile(await file.path());
     assert.equal(bytes.readUInt32BE(16), 1440);

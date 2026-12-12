@@ -103,23 +103,21 @@
 import { formatLocale, t } from '../i18n/index.js';
 import { GAME_STATUS_MAP } from '../constants/gameStatus';
 import { fetchUserRows } from '../services/libraryData';
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, watch, defineAsyncComponent } from 'vue';
 import { useRouter } from 'vue-router';
 import { supabase } from '../supabase';
 import { useUserStore } from '../stores/user';
 import { useCardSizeStore } from '../stores/cardSize';
 import { useThemeStore } from '../stores/theme';
 import GameCard from '../components/GameCard.vue';
-import gameN from '../components/gameN.vue';
 import LandingView from './LandingView.vue';
-import RecapEntry from '../components/RecapEntry.vue';
 
 export default {
   components: {
     GameCard,
-    gameN,
+    gameN: defineAsyncComponent(() => import('../components/gameN.vue')),
     LandingView,
-    RecapEntry
+    RecapEntry: defineAsyncComponent(() => import('../components/RecapEntry.vue'))
   },
   setup() {
     const userStore = useUserStore();

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { createAppI18n, languages, resolveLocale } from '../../src/i18n/index.js';
+import { createAppI18n, languages, loadLocale, resolveLocale } from '../../src/i18n/index.js';
+
+for (const language of languages) await loadLocale(language.code);
 
 test('jezik preglednika i spremljeni odabir određuju jezik sučelja', () => {
   assert.equal(resolveLocale('hr'), 'hr');

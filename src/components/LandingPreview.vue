@@ -1,5 +1,5 @@
 <template>
-  <figure class="landing-preview" :class="{ 'preview-unframed': kind === 'library' || kind === 'summary' }">
+  <figure ref="preview" class="landing-preview" :class="{ 'preview-unframed': kind === 'library' || kind === 'summary' }">
     <div v-if="kind === 'library'" class="preview-shelf">
       <div v-for="game in games" :key="game.id" class="preview-game">
         <GameCard :game="game" :tcg="desktopTcg" lazy />
@@ -7,7 +7,7 @@
     </div>
     <div v-else-if="kind === 'details'" class="preview-details">
       <div class="details-webview" :aria-label="$t('landingPreview.gameDetailsFromTheGamenote')">
-        <ApiGameDetails v-if="mounted" preview-game-id="134588" :preview-platforms="['PlayStation 5', 'PC', 'Xbox Series X/S']" />
+        <ApiGameDetails v-if="nearby" preview-game-id="134588" :preview-platforms="['PlayStation 5', 'PC', 'Xbox Series X/S']" />
         <a v-else href="/api-games/134588" class="link">{{ $t('landingPreview.viewGameDetailsInGamenote') }}</a>
       </div>
     </div>
@@ -36,7 +36,7 @@
       </div>
     </div>
     <div v-else class="preview-summary">
-      <GamerCard v-if="mounted" :games="games" name="Player One" created-at="2024-01-01" color="theme:night" avatar-url="/landing-avatar.webp" />
+      <GamerCard v-if="nearby" :games="games" name="Player One" created-at="2024-01-01" color="theme:night" :avatar-url="avatar" />
       <div v-else class="summary-placeholder"><GamenoteLogo class="w-16 h-14 text-[#F9461F]" /></div>
     </div>
   </figure>
@@ -46,11 +46,14 @@
 import { ref, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import GamenoteLogo from './GamenoteLogo.vue'
 import GameCard from './GameCard.vue'
+import avatar from '../assets/landing-avatar.webp'
 
 const GamerCard = defineAsyncComponent(() => import('./GamerCard.vue'))
 const ApiGameDetails = defineAsyncComponent(() => import('../views/ApiGameDetails.vue'))
-defineProps({ kind: { type: String, required: true } })
-const mounted = ref(false)
+const props = defineProps({ kind: { type: String, required: true } })
+const preview = ref(null)
+const nearby = ref(false)
+let observer
 const desktopTcg = ref(false)
 const connections = ref(null)
 const pulses = ref([
@@ -71,23 +74,38 @@ function restartPulse(pulse) {
 let pointerQuery
 function updateTcg() { desktopTcg.value = pointerQuery.matches }
 onMounted(() => {
-  mounted.value = true
+  if (props.kind === 'details' || props.kind === 'summary') {
+    if (!window.IntersectionObserver) {
+      nearby.value = true
+      return
+    }
+    observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return
+      nearby.value = true
+      observer.disconnect()
+    }, { rootMargin: '650px 0px' })
+    observer.observe(preview.value)
+    return
+  }
   if (connections.value) {
     for (const pulse of pulses.value) {
       pulse.length = connections.value.querySelector(`.connection-${pulse.source}`).getTotalLength()
       pulse.duration = randomDuration(pulse)
     }
   }
+  if (props.kind !== 'library') return
   pointerQuery = window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
   updateTcg()
   pointerQuery.addEventListener('change', updateTcg)
 })
-onUnmounted(() => pointerQuery?.removeEventListener('change', updateTcg))
-const cover = id => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/library_600x900.jpg`
+onUnmounted(() => {
+  observer?.disconnect()
+  pointerQuery?.removeEventListener('change', updateTcg)
+})
 const games = [
-  { id: 'demo-tlou', title: 'The Last of Us Part I', platform: 'PlayStation 5', status: 'completed', rating: 5, play_time: 112, genre: 'Action, Adventure', image_url: cover(1888930), progress_mode: 'trophies_psn', progress_value: 29, progress_total: 29 },
-  { id: 'demo-hollow', title: 'Hollow Knight', platform: 'Nintendo Switch', status: 'playing', rating: 4, play_time: 28, genre: 'Action, Metroidvania', image_url: cover(367520), progress_mode: 'achievements', progress_value: 30, progress_total: 30 },
-  { id: 'demo-dokev', title: 'DokeV', platform: 'PC', status: 'wishlist', rating: 0, play_time: 0, genre: 'Adventure', image_url: 'https://images.igdb.com/igdb/image/upload/t_cover_big/co56d8.jpg' },
+  { id: 'demo-tlou', title: 'The Last of Us Part I', platform: 'PlayStation 5', status: 'completed', rating: 5, play_time: 112, genre: 'Action, Adventure', image_url: '/landing-covers/demo-tlou.webp', progress_mode: 'trophies_psn', progress_value: 29, progress_total: 29 },
+  { id: 'demo-hollow', title: 'Hollow Knight', platform: 'Nintendo Switch', status: 'playing', rating: 4, play_time: 28, genre: 'Action, Metroidvania', image_url: '/landing-covers/demo-hollow.webp', progress_mode: 'achievements', progress_value: 30, progress_total: 30 },
+  { id: 'demo-dokev', title: 'DokeV', platform: 'PC', status: 'wishlist', rating: 0, play_time: 0, genre: 'Adventure', image_url: '/landing-covers/demo-dokev.webp' },
 ]
 </script>
 

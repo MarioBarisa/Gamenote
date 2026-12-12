@@ -290,8 +290,8 @@ import { cardProgress } from '../services/cardProgress.js';
 import { computePercent } from '../constants/progressModes';
 import { GAME_STATUS, GAME_STATUS_MAP } from '../constants/gameStatus';
 import Chart from '../services/chartSetup.js';
-import bannerLightUrl from '../assets/newAssets/GamenoteBannerLightMode.png';
-import bannerDarkUrl from '../assets/newAssets/GamenoteBannerDarkMode.png';
+import bannerLightUrl from '../assets/newAssets/GamenoteBannerLightMode.webp';
+import bannerDarkUrl from '../assets/newAssets/GamenoteBannerDarkMode.webp';
 
 const MONTH_KEYS = ['statsContent.january', 'statsContent.february', 'statsContent.march', 'statsContent.april', 'statsContent.may', 'statsContent.june', 'statsContent.july', 'statsContent.august', 'statsContent.september', 'statsContent.october', 'statsContent.november', 'statsContent.december'];
 const YEARLY_THRESHOLD = 60;

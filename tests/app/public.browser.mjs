@@ -37,7 +37,7 @@ assert.equal(requests, 1);
 globalThis.fetch = originalFetch;
 delete globalThis.Deno;
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.xml': 'application/xml', '.txt': 'text/plain' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.xml': 'application/xml', '.txt': 'text/plain' };
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
   let file = path === '/' ? 'index.html' : path.slice(1);
@@ -100,6 +100,9 @@ try {
       await expect(page.locator('.preview-game').nth(2)).toContainText('Wishlist');
       await expect(page.locator('.preview-game').nth(2)).toContainText('0/5');
       if (enabled) {
+        await expect(page.locator('.hero-marquee img').first()).toHaveAttribute('src', /^\/landing-covers\/\d+\.webp$/);
+        await expect(page.locator('.preview-summary .gamer-card')).toHaveCount(0);
+        await page.locator('.preview-details').scrollIntoViewIfNeeded();
         await expect(page.locator('.preview-details .api-game-details')).toContainText('Katalog 134588');
         await expect(page).toHaveTitle('Gamenote');
         assert.deepEqual(await page.locator('.preview-details span.tooltip[title]').evaluateAll(elements => elements.map(el => el.title)), ['PlayStation 5', 'PC', 'Xbox Series X/S']);
@@ -115,6 +118,7 @@ try {
       assert.equal(await page.locator('.source-nintendo').evaluate(el => getComputedStyle(el).opacity), '0.4');
       assert.equal(await page.locator('.import-target').evaluate(el => getComputedStyle(el).borderTopWidth), '0px');
       if (enabled) {
+        await page.locator('.preview-summary').scrollIntoViewIfNeeded();
         await expect(page.locator('.preview-summary .gamer-card > svg')).toBeVisible();
         await expect(page.locator('.preview-summary .gamer-card desc')).toContainText('140 sati igranja');
         await expect(page.locator('.preview-shelf hover-tilt')).toHaveCount(width >= 1024 ? 3 : 0);
@@ -258,7 +262,16 @@ try {
       await page.getByRole('link', { name: 'Pročitaj pravila privatnosti' }).click();
       await expect(page).toHaveURL(origin + '/privacy');
       await expect(page).toHaveTitle('Pravila privatnosti – Gamenote');
-      await page.getByLabel('Jezik', { exact: true }).selectOption('en');
+      const language = page.getByLabel('Jezik', { exact: true });
+      const originalSelect = await language.elementHandle();
+      const savedLocale = await page.evaluate(() => localStorage.getItem('gamenote.locale'));
+      await page.route('**/assets/en-*.json', route => route.fulfill({ status: 503 }), { times: 1 });
+      await language.selectOption('en');
+      await expect(language).toHaveValue('hr');
+      assert.ok(await originalSelect.evaluate(select => select.isConnected));
+      assert.equal(await page.evaluate(() => localStorage.getItem('gamenote.locale')), savedLocale);
+      await expect(page.locator('html')).toHaveAttribute('lang', 'hr');
+      await language.selectOption('en');
       await expect(page).toHaveTitle('Privacy Policy – Gamenote');
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
       await expect(page.getByRole('heading', { name: '1. Data controller' })).toBeVisible();
@@ -287,6 +300,11 @@ try {
   await expect(englishPage.getByRole('heading', { name: 'Tvoj gaming dnevnik.' })).toBeVisible();
   await foreign.close();
 
+  for (const id of [...Array.from({ length: 21 }, (_, i) => i + 1), 'demo-hollow', 'demo-dokev', 'demo-tlou']) {
+    const response = await fetch(origin + '/landing-covers/' + id + '.webp');
+    assert.equal(response.headers.get('content-type'), 'image/webp');
+    assert.equal(Buffer.from(await response.arrayBuffer()).toString('ascii', 8, 12), 'WEBP');
+  }
   for (const path of ['/robots.txt', '/sitemap.xml', '/social-preview.png']) {
     const response = await fetch(origin + path);
     assert.equal(response.status, 200);

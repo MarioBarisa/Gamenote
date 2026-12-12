@@ -12,20 +12,27 @@ const publicEntries = { '/': 'src/views/Home.vue', '/privacy': 'src/views/Privac
 function documentHtml(path, content = '') {
   const styles = new Set();
   const visited = new Set();
-  function collectStyles(key) {
+  function collectAssets(key) {
     if (visited.has(key)) return;
     visited.add(key);
     const entry = manifest[key];
     if (!entry) return;
     for (const css of entry.css || []) styles.add(css);
-    for (const dependency of entry.imports || []) collectStyles(dependency);
+    for (const dependency of entry.imports || []) collectAssets(dependency);
   }
-  collectStyles(publicEntries[path]);
+  collectAssets(publicEntries[path]);
+  let preloadTags = '';
+  for (const key of visited) {
+    const file = manifest[key]?.file;
+    if (file?.endsWith('.js') && !shell.includes(`"/${file}"`)) {
+      preloadTags += `<link rel="modulepreload" crossorigin href="/${file}">`;
+    }
+  }
   let styleTags = '';
   for (const css of styles) {
     if (!shell.includes(`href="/${css}"`)) styleTags += `<link rel="stylesheet" href="/${css}">`;
   }
-  return shell.replace('</head>', `${styleTags}</head>`).replace('<title>Gamenote</title>', metadataHtml(pageMetadata(path)))
+  return shell.replace('</head>', `${styleTags}${preloadTags}</head>`).replace('<title>Gamenote</title>', metadataHtml(pageMetadata(path)))
     .replace('<div id="app"></div>', `<div id="app">${content}</div>`);
 }
 await writeFile('dist/spa.html', documentHtml('/app').replace(/<link rel="canonical"[^>]*>/, '').replace(/<meta property="og:url"[^>]*>/, ''));

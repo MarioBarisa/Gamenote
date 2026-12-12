@@ -102,7 +102,11 @@ onMounted(() => { mounted.value = true })
 .feature-card { display: grid; gap: 1.5rem; padding: 1.5rem; border: 1px solid var(--color-base-300); border-radius: 1.75rem; background: var(--color-base-100); box-shadow: 0 10px 30px #0001; min-width: 0; }
 .feature-copy { display: flex; flex-direction: column; justify-content: center; gap: 1rem; padding: .5rem; }
 .feature-label { font-size: .8rem; font-weight: 700; }
-.feature-import, .feature-summary { align-content: start; }
+.feature-import, .feature-summary {
+  align-content: start;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 36rem;
+}
 @media (min-width: 1024px) {
   .features-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2rem; }
   .feature-library, .feature-details { grid-column: span 12; }

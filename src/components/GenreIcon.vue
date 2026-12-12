@@ -3,8 +3,7 @@
 </template>
 
 <script>
-import '../services/localIcons.js';
-import { Icon } from '@iconify/vue';
+import { Icon } from '../services/localIcons.js';
 import { computed } from 'vue';
 
 const GENRE_ICONS = [

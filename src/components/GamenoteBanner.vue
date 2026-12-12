@@ -1,12 +1,12 @@
 <template>
-  <img :src="bannerUrl" alt="Gamenote" />
+  <img :src="bannerUrl" width="3697" height="722" fetchpriority="high" alt="Gamenote" />
 </template>
 
 <script setup>
 import { computed } from 'vue'
 import { useThemeStore } from '../stores/theme'
-import bannerLightUrl from '../assets/newAssets/GamenoteBannerLightMode.png'
-import bannerDarkUrl from '../assets/newAssets/GamenoteBannerDarkMode.png'
+import bannerLightUrl from '../assets/newAssets/GamenoteBannerLightMode.webp'
+import bannerDarkUrl from '../assets/newAssets/GamenoteBannerDarkMode.webp'
 
 const themeStore = useThemeStore()
 

@@ -214,6 +214,15 @@ function libraryCardDevServer(env) {
 }
 
 export default defineConfig(({ mode }) => ({
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'supabase', test: /node_modules\/@supabase\// }],
+        },
+      },
+    },
+  },
   plugins: [
     tailwindcss(),
     vue({

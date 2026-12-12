@@ -115,8 +115,7 @@
 <script setup>
 import { formatLocale } from '../i18n/index.js';
 import { ref, computed } from 'vue';
-import '../services/localIcons.js';
-import { Icon } from '@iconify/vue';
+import { Icon } from '../services/localIcons.js';
 import ImporterGameFields from './ImporterGameFields.vue';
 import ImporterGamePoster from './ImporterGamePoster.vue';
 import ImporterMatchChoice from './ImporterMatchChoice.vue';

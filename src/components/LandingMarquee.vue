@@ -24,30 +24,28 @@ const marqueeRows = [
   { duration: '36s', direction: 'normal' }
 ]
 
-const steamCover = (appId) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/library_600x900.jpg`
-
 const demoGames = [
-  { id: 1, title: 'Hollow Knight', platform: 'Nintendo Switch', genre: 'Action, Metroidvania', status: 'completed', rating: 5, image_url: steamCover(367520), play_time: 48, start_date: '2023-01-10', end_date: '2023-03-02' },
-  { id: 2, title: 'Elden Ring', platform: 'PlayStation 5', genre: 'Action, RPG', status: 'completed', rating: 4, image_url: steamCover(1245620), play_time: 96, progress_total: 100, progress_value: 82, progress_mode: 'achievements_steam' },
-  { id: 3, title: 'God of War', platform: 'PlayStation 5', genre: 'Adventure, Action', status: 'backlog', rating: 5, image_url: steamCover(1593500) },
-  { id: 4, title: 'The Witcher 3', platform: 'PC', genre: 'Adventure, RPG', status: 'playing', rating: 4, image_url: steamCover(292030), play_time: 120, progress_total: 100, progress_value: 55, progress_mode: 'achievements_steam' },
-  { id: 5, title: 'Stardew Valley', platform: 'Nintendo Switch', genre: 'Simulation, Indie', status: 'playing', rating: 4, image_url: steamCover(413150), play_time: 68 },
-  { id: 6, title: 'Hades', platform: 'Nintendo Switch', genre: 'Action, Indie', status: 'completed', rating: 4, image_url: steamCover(1145360), play_time: 45, start_date: '2022-05-01', end_date: '2022-06-20' },
-  { id: 7, title: 'Cyberpunk 2077', platform: 'PC', genre: 'Adventure, RPG', status: 'playing', rating: 4, image_url: steamCover(1091500), play_time: 133, progress_total: 100, progress_value: 41, progress_mode: 'achievements_steam' },
-  { id: 8, title: "Baldur's Gate 3", platform: 'PC', genre: 'Adventure, RPG', status: 'playing', rating: 5, image_url: steamCover(1086940), progress_total: 100, progress_value: 38, progress_mode: 'achievements_steam' },
-  { id: 9, title: 'Celeste', platform: 'PC', genre: 'Platform, Indie', status: 'completed', rating: 5, image_url: steamCover(504230), play_time: 12, start_date: '2021-08-15', end_date: '2021-08-30' },
-  { id: 10, title: 'Cuphead', platform: 'Xbox Series X/S', genre: 'Action, Indie', status: 'paused', rating: 4, image_url: steamCover(268910), progress_total: 30, progress_value: 22, progress_mode: 'achievements_steam' },
-  { id: 11, title: 'Sekiro: Shadows Die Twice', platform: 'PlayStation 4', genre: 'Action, Adventure', status: 'dropped', rating: 4, image_url: steamCover(814380) },
-  { id: 12, title: 'Portal 2', platform: 'PC', genre: 'Puzzle, Adventure', status: 'completed', rating: 5, image_url: steamCover(620), play_time: 14, progress_total: 100, progress_value: 100, progress_mode: 'achievements_steam', start_date: '2020-11-11', end_date: '2020-11-14' },
-  { id: 13, title: 'Kena: Bridge of Spirits', platform: 'PlayStation 5', genre: 'Adventure, Action', status: 'completed', rating: 5, image_url: 'https://images.igdb.com/igdb/image/upload/t_cover_big/co3t3j.jpg', play_time: 22, start_date: '2023-06-01', end_date: '2023-06-18' },
-  { id: 14, title: 'Monster Hunter Rise', platform: 'Nintendo Switch', genre: 'Action, RPG', status: 'playing', rating: 4, image_url: steamCover(1446780), play_time: 34, progress_total: 60, progress_value: 27, progress_mode: 'achievements_steam' },
-  { id: 15, title: 'Horizon Forbidden West', platform: 'PlayStation 5', genre: 'Action, RPG', status: 'completed', rating: 5, image_url: 'https://images.igdb.com/igdb/image/upload/t_cover_big/co2gvu.jpg', play_time: 53, progress_total: 100, progress_value: 71, progress_mode: 'achievements_steam' },
-  { id: 16, title: 'A Plague Tale: Requiem', platform: 'Xbox Series X/S', genre: 'Adventure, RPG', status: 'playing', rating: 4, image_url: steamCover(1182900), play_time: 12, progress_total: 100, progress_value: 30, progress_mode: 'achievements_steam' },
-  { id: 17, title: 'The Legend of Zelda: Breath of the Wild', platform: 'Nintendo Switch', genre: 'Action, Adventure', status: 'backlog', rating: 5, image_url: 'https://upload.wikimedia.org/wikipedia/en/c/c6/The_Legend_of_Zelda_Breath_of_the_Wild.jpg', play_time: 4 },
-  { id: 18, title: 'Splatoon 2', platform: 'Nintendo Switch', genre: 'Action, Adventure', status: 'completed', rating: 5, image_url: 'https://images.igdb.com/igdb/image/upload/t_cover_big/cob8r9.jpg', play_time: 40, start_date: '2022-09-20', end_date: '2022-10-12' },
-  { id: 19, title: 'Genshin Impact', platform: 'PC', genre: 'Adventure, RPG', status: 'playing', rating: 4, image_url: 'https://images.igdb.com/igdb/image/upload/t_cover_big/co8p06.jpg', play_time: 1200, progress_total: 100, progress_value: 15, progress_mode: 'achievements_steam' },
-  { id: 20, title: 'Super Smash Bros. Ultimate', platform: 'Nintendo Switch', genre: 'Action, Fighting', status: 'playing', rating: 5, image_url: 'https://upload.wikimedia.org/wikipedia/en/5/50/Super_Smash_Bros._Ultimate.jpg', play_time: 58 },
-  { id: 21, title: 'Forza Horizon 4', platform: 'Xbox Series X/S', genre: 'Racing, Adventure', status: 'completed', rating: 4, image_url: steamCover(1293830), play_time: 74, start_date: '2021-05-03', end_date: '2021-07-19' }
+  { id: 1, title: 'Hollow Knight', platform: 'Nintendo Switch', genre: 'Action, Metroidvania', status: 'completed', rating: 5, image_url: '/landing-covers/1.webp', play_time: 48, start_date: '2023-01-10', end_date: '2023-03-02' },
+  { id: 2, title: 'Elden Ring', platform: 'PlayStation 5', genre: 'Action, RPG', status: 'completed', rating: 4, image_url: '/landing-covers/2.webp', play_time: 96, progress_total: 100, progress_value: 82, progress_mode: 'achievements_steam' },
+  { id: 3, title: 'God of War', platform: 'PlayStation 5', genre: 'Adventure, Action', status: 'backlog', rating: 5, image_url: '/landing-covers/3.webp' },
+  { id: 4, title: 'The Witcher 3', platform: 'PC', genre: 'Adventure, RPG', status: 'playing', rating: 4, image_url: '/landing-covers/4.webp', play_time: 120, progress_total: 100, progress_value: 55, progress_mode: 'achievements_steam' },
+  { id: 5, title: 'Stardew Valley', platform: 'Nintendo Switch', genre: 'Simulation, Indie', status: 'playing', rating: 4, image_url: '/landing-covers/5.webp', play_time: 68 },
+  { id: 6, title: 'Hades', platform: 'Nintendo Switch', genre: 'Action, Indie', status: 'completed', rating: 4, image_url: '/landing-covers/6.webp', play_time: 45, start_date: '2022-05-01', end_date: '2022-06-20' },
+  { id: 7, title: 'Cyberpunk 2077', platform: 'PC', genre: 'Adventure, RPG', status: 'playing', rating: 4, image_url: '/landing-covers/7.webp', play_time: 133, progress_total: 100, progress_value: 41, progress_mode: 'achievements_steam' },
+  { id: 8, title: "Baldur's Gate 3", platform: 'PC', genre: 'Adventure, RPG', status: 'playing', rating: 5, image_url: '/landing-covers/8.webp', progress_total: 100, progress_value: 38, progress_mode: 'achievements_steam' },
+  { id: 9, title: 'Celeste', platform: 'PC', genre: 'Platform, Indie', status: 'completed', rating: 5, image_url: '/landing-covers/9.webp', play_time: 12, start_date: '2021-08-15', end_date: '2021-08-30' },
+  { id: 10, title: 'Cuphead', platform: 'Xbox Series X/S', genre: 'Action, Indie', status: 'paused', rating: 4, image_url: '/landing-covers/10.webp', progress_total: 30, progress_value: 22, progress_mode: 'achievements_steam' },
+  { id: 11, title: 'Sekiro: Shadows Die Twice', platform: 'PlayStation 4', genre: 'Action, Adventure', status: 'dropped', rating: 4, image_url: '/landing-covers/11.webp' },
+  { id: 12, title: 'Portal 2', platform: 'PC', genre: 'Puzzle, Adventure', status: 'completed', rating: 5, image_url: '/landing-covers/12.webp', play_time: 14, progress_total: 100, progress_value: 100, progress_mode: 'achievements_steam', start_date: '2020-11-11', end_date: '2020-11-14' },
+  { id: 13, title: 'Kena: Bridge of Spirits', platform: 'PlayStation 5', genre: 'Adventure, Action', status: 'completed', rating: 5, image_url: '/landing-covers/13.webp', play_time: 22, start_date: '2023-06-01', end_date: '2023-06-18' },
+  { id: 14, title: 'Monster Hunter Rise', platform: 'Nintendo Switch', genre: 'Action, RPG', status: 'playing', rating: 4, image_url: '/landing-covers/14.webp', play_time: 34, progress_total: 60, progress_value: 27, progress_mode: 'achievements_steam' },
+  { id: 15, title: 'Horizon Forbidden West', platform: 'PlayStation 5', genre: 'Action, RPG', status: 'completed', rating: 5, image_url: '/landing-covers/15.webp', play_time: 53, progress_total: 100, progress_value: 71, progress_mode: 'achievements_steam' },
+  { id: 16, title: 'A Plague Tale: Requiem', platform: 'Xbox Series X/S', genre: 'Adventure, RPG', status: 'playing', rating: 4, image_url: '/landing-covers/16.webp', play_time: 12, progress_total: 100, progress_value: 30, progress_mode: 'achievements_steam' },
+  { id: 17, title: 'The Legend of Zelda: Breath of the Wild', platform: 'Nintendo Switch', genre: 'Action, Adventure', status: 'backlog', rating: 5, image_url: '/landing-covers/17.webp', play_time: 4 },
+  { id: 18, title: 'Splatoon 2', platform: 'Nintendo Switch', genre: 'Action, Adventure', status: 'completed', rating: 5, image_url: '/landing-covers/18.webp', play_time: 40, start_date: '2022-09-20', end_date: '2022-10-12' },
+  { id: 19, title: 'Genshin Impact', platform: 'PC', genre: 'Adventure, RPG', status: 'playing', rating: 4, image_url: '/landing-covers/19.webp', play_time: 1200, progress_total: 100, progress_value: 15, progress_mode: 'achievements_steam' },
+  { id: 20, title: 'Super Smash Bros. Ultimate', platform: 'Nintendo Switch', genre: 'Action, Fighting', status: 'playing', rating: 5, image_url: '/landing-covers/20.webp', play_time: 58 },
+  { id: 21, title: 'Forza Horizon 4', platform: 'Xbox Series X/S', genre: 'Racing, Adventure', status: 'completed', rating: 4, image_url: '/landing-covers/21.webp', play_time: 74, start_date: '2021-05-03', end_date: '2021-07-19' }
 ]
 
 

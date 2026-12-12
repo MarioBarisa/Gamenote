@@ -24,7 +24,7 @@ const html = `<!doctype html><html lang="hr"><body><div id="app"></div><script t
 import {createApp,ref,h} from 'vue'; import {createPinia} from 'pinia'; import {RouterView} from 'vue-router';
 import App from '/src/App.vue'; import router from '/src/router/index.js'; import {useUserStore} from '/src/stores/user.js'; import {supabase} from '/src/supabase.js';
 import '/src/assets/main.css';
-import {i18n,initializeLocale} from '/src/i18n/index.js';initializeLocale();
+import {i18n,initializeLocale} from '/src/i18n/index.js';await initializeLocale();
 window.auditSession={user:{id:'user-a',email:'fixture@example.test'},access_token:'fixture'};
 const listeners=new Set(); supabase.auth.getSession=async()=>({data:{session:window.auditSession},error:null});
 supabase.auth.onAuthStateChange=cb=>{listeners.add(cb);queueMicrotask(()=>cb('INITIAL_SESSION',window.auditSession));return{data:{subscription:{unsubscribe:()=>listeners.delete(cb)}}}};

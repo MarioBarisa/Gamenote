@@ -514,6 +514,8 @@
     "next": "Naprijed",
     "download": "Preuzmi PNG",
     "sharePng": "Podijeli PNG",
+    "pngCopied": "PNG je kopiran. Zalijepi ga u poruku.",
+    "shareFailed": "Dijeljenje nije uspjelo. Preuzmi PNG i priloži ga poruci.",
     "exportFailed": "PNG nije spremljen. Pokušaj ponovno.",
     "firstStarted": "Prva ovogodišnja igra",
     "firstAdded": "Prva igra dodana ove godine",

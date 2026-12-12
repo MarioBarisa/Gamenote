@@ -514,6 +514,8 @@
     "next": "Next",
     "download": "Download PNG",
     "sharePng": "Share PNG",
+    "pngCopied": "PNG copied. Paste it into a message.",
+    "shareFailed": "Sharing failed. Download the PNG and attach it to a message.",
     "exportFailed": "The PNG could not be saved. Try again.",
     "firstStarted": "Your first game this year",
     "firstAdded": "First game added this year",
