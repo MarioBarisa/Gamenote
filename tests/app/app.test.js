@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import daisyThemes from 'daisyui/theme/object';
 import { fetchUserRows } from '../../src/services/libraryData.js';
-import { createGameForm, buildGameUpdate } from '../../src/services/gameForm.js';
+import { createGameForm, buildGameUpdate, todayISODate, endDateForStatus } from '../../src/services/gameForm.js';
 import { validateBackup } from '../../src/services/backupValidation.js';
 import { getGamerCardStats, PLAYER_TITLES } from '../../src/services/gamerCard.js';
 import { getProfileAchievements } from '../../src/services/profileAchievements.js';
@@ -285,6 +285,15 @@ test('obrazac čuva nulu i usklađuje PSN postotak', () => {
   assert.throws(() => buildGameUpdate({ ...form, play_time: -1 }), /Vrijeme/);
   assert.throws(() => buildGameUpdate({ ...form, progress_value: 5 }), /Napredak/);
   assert.throws(() => buildGameUpdate({ ...form, start_date: '2026-02-01', end_date: '2026-01-01' }), /Datum/);
+});
+
+test('pomoćni datumi automatski pune početak i kraj', () => {
+  assert.match(todayISODate(), /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(endDateForStatus('completed'), todayISODate());
+  assert.equal(endDateForStatus('dropped'), todayISODate());
+  assert.equal(endDateForStatus('completed', '2024-01-01'), '2024-01-01');
+  assert.equal(endDateForStatus('playing'), undefined);
+  assert.equal(endDateForStatus('paused', '2024-01-01'), '2024-01-01');
 });
 
 test('backup provjerava verziju i sve veze', () => {

@@ -2,6 +2,15 @@ import { t } from '../i18n/index.js';
 import { computePercent, PROGRESS_MODE_MAP } from '../constants/progressModes.js';
 import { statusFromLegacy } from '../constants/gameStatus.js';
 
+export function todayISODate() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+// Kraj igranja se pamti za završene i napuštene igre
+export function endDateForStatus(status, current) {
+  return (status === 'completed' || status === 'dropped') && !current ? todayISODate() : current;
+}
+
 export function progressModeForPlatform(platform) {
   const value = String(platform || '').toLowerCase();
   if (value.includes('playstation')) return 'trophies_psn';

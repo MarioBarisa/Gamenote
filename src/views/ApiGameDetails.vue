@@ -326,7 +326,7 @@
             
             <div class="form-control min-w-0">
               <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-4'">{{ $t('common.status') }}</label>
-              <select v-model="collectionForm.status" class="select select-bordered w-full min-w-0 font-semibold" :class="GAME_STATUS_SELECT_CLASS[collectionForm.status]" :id="fieldId + '-4'">
+              <select v-model="collectionForm.status" class="select select-bordered w-full min-w-0 font-semibold" :class="GAME_STATUS_SELECT_CLASS[collectionForm.status]" :id="fieldId + '-4'" @change="collectionForm.end_date = endDateForStatus(collectionForm.status, collectionForm.end_date)">
                 <option value="" disabled class="bg-base-100 text-base-content font-normal">{{ statusPlaceholder }}</option>
                 <option v-for="s in GAME_STATUS" :key="s.key" :value="s.key" class="bg-base-100 text-base-content font-normal">{{ s.label }}</option>
               </select>
@@ -543,7 +543,7 @@ import { handleTabKeys } from '../services/tabNavigation.js';
 import { useId } from 'vue';
 import AppModal from '../components/AppModal.vue';
 import { usePageTitle } from '../composables/usePageTitle';
-import { buildGameUpdate, progressFields } from '../services/gameForm';
+import { buildGameUpdate, progressFields, todayISODate, endDateForStatus } from '../services/gameForm';
 import { ref, onMounted, onBeforeUnmount, computed, watch, reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useGamesApi } from '../services/gamesApi';
@@ -602,7 +602,7 @@ export default {
       play_time: 0,
       rating: 0,
       notes: '',
-      start_date: '',
+      start_date: todayISODate(),
       end_date: '',
       status: '',
       progress_mode: 'completion_standard',

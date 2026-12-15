@@ -143,7 +143,7 @@
             
             <div class="form-control min-w-0">
               <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-4'">{{ $t('common.status') }}</label>
-              <select v-model="apiGameForm.status" class="select select-bordered w-full min-w-0 font-semibold" :class="GAME_STATUS_SELECT_CLASS[apiGameForm.status]" :id="fieldId + '-4'">
+              <select v-model="apiGameForm.status" class="select select-bordered w-full min-w-0 font-semibold" :class="GAME_STATUS_SELECT_CLASS[apiGameForm.status]" :id="fieldId + '-4'" @change="apiGameForm.end_date = endDateForStatus(apiGameForm.status, apiGameForm.end_date)">
                 <option value="" disabled class="bg-base-100 text-base-content font-normal">{{ statusPlaceholder }}</option>
                 <option v-for="s in GAME_STATUS" :key="s.key" :value="s.key" class="bg-base-100 text-base-content font-normal">{{ s.label }}</option>
               </select>
@@ -343,7 +343,7 @@ import { formatLocale, t } from '../i18n/index.js';
 import { useStatusPlaceholder } from '../composables/useStatusPlaceholder.js';
 import { useId } from 'vue';
 import AppModal from '../components/AppModal.vue';
-import { buildGameUpdate, progressFields } from '../services/gameForm';
+import { buildGameUpdate, progressFields, todayISODate, endDateForStatus } from '../services/gameForm';
 import { fetchUserRows } from '../services/libraryData';
 import { invalidateGames } from '../services/libraryCache.js';
 import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
@@ -404,7 +404,7 @@ export default {
       publisher: '',
       rating: 0,
       notes: '',
-      start_date: '',
+      start_date: todayISODate(),
       end_date: '',
       status: '',
       progress_mode: 'completion_standard',
@@ -424,7 +424,7 @@ export default {
       publisher: '',
       rating: 0,
       notes: '',
-      start_date: '',
+      start_date: todayISODate(),
       end_date: '',
       status: '',
       progress_mode: 'completion_standard',
@@ -456,6 +456,10 @@ export default {
     });
 
     // Auto-set progress mode based on selected platform
+    watch(() => gameForm.status, (status) => {
+      gameForm.end_date = endDateForStatus(status, gameForm.end_date);
+    });
+
     watch(() => gameForm.platform, (newPlatform) => {
       if (!newPlatform) return;
       const platformLower = newPlatform.toLowerCase();
