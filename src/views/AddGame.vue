@@ -1009,7 +1009,7 @@ export default {
       }
     });
     
-    return { fieldId,
+    return { fieldId, endDateForStatus,
       operationError, PROGRESS_MODES,
       statusPlaceholder, GAME_STATUS, GAME_STATUS_SELECT_CLASS,
       selectedProgressMode,

@@ -1205,7 +1205,7 @@ export default {
     });
     onBeforeUnmount(() => { loadVersion++; });
     
-    return { handleTabKeys,  fieldId,
+    return { handleTabKeys,  fieldId, endDateForStatus,
       mutationError, changePlatform,
       PROGRESS_MODES,
       statusPlaceholder, GAME_STATUS, GAME_STATUS_SELECT_CLASS,

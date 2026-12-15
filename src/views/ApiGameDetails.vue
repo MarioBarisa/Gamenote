@@ -1045,7 +1045,7 @@ export default {
     
     onMounted(fetchGame);
     
-    return { handleTabKeys,  fieldId,
+    return { handleTabKeys,  fieldId, endDateForStatus,
       PROGRESS_MODES,
       statusPlaceholder, GAME_STATUS, GAME_STATUS_SELECT_CLASS,
       selectedCollectionProgressMode,
