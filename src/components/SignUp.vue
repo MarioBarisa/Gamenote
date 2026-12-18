@@ -122,7 +122,7 @@
 
         <p class="text-center text-sm text-base-content/60">
           {{ $t('signUp.alreadyHaveAnAccount') }}
-          <RouterLink to="/login" class="link link-primary font-semibold">{{ $t('signUp.signIn') }}</RouterLink>
+          <RouterLink :to="{ path: '/login', query: { redirect: $route.query.redirect } }" class="link link-primary font-semibold">{{ $t('signUp.signIn') }}</RouterLink>
         </p>
       </div>
     </div>

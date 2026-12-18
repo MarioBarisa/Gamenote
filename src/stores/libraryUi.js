@@ -15,6 +15,7 @@ const DEFAULTS = {
 // sessionStorage: preživi reload, počisti se zatvaranjem taba.
 export const useLibraryUiStore = defineStore('libraryUi', () => {
   const activeFilter = ref(DEFAULTS.activeFilter);
+  const platform = ref('');
   const searchQuery = ref(DEFAULTS.searchQuery);
   const sortField = ref(DEFAULTS.sortField);
   const sortOrder = ref(DEFAULTS.sortOrder);
@@ -27,6 +28,7 @@ export const useLibraryUiStore = defineStore('libraryUi', () => {
       if (!raw) return;
       const saved = JSON.parse(raw);
       if (typeof saved.activeFilter === 'string') activeFilter.value = saved.activeFilter;
+      if (typeof saved.platform === 'string') platform.value = saved.platform;
       if (typeof saved.searchQuery === 'string') searchQuery.value = saved.searchQuery;
       if (typeof saved.sortField === 'string') sortField.value = saved.sortField;
       if (typeof saved.sortOrder === 'string') sortOrder.value = saved.sortOrder;
@@ -39,6 +41,7 @@ export const useLibraryUiStore = defineStore('libraryUi', () => {
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
         activeFilter: activeFilter.value,
+        platform: platform.value,
         searchQuery: searchQuery.value,
         sortField: sortField.value,
         sortOrder: sortOrder.value
@@ -74,6 +77,7 @@ export const useLibraryUiStore = defineStore('libraryUi', () => {
 
   const reset = () => {
     activeFilter.value = DEFAULTS.activeFilter;
+    platform.value = '';
     searchQuery.value = DEFAULTS.searchQuery;
     sortField.value = DEFAULTS.sortField;
     sortOrder.value = DEFAULTS.sortOrder;
@@ -84,6 +88,7 @@ export const useLibraryUiStore = defineStore('libraryUi', () => {
 
   return {
     activeFilter,
+    platform,
     searchQuery,
     sortField,
     sortOrder,

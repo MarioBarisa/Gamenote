@@ -1,7 +1,9 @@
 <!-- src/views/Stats.vue -->
 <template>
-  <div v-if="loadError" role="alert" class="alert alert-error mb-4">{{ loadError }}</div>
-  <div class="stats-page">
+  <div v-if="loadError" role="alert" class="alert alert-error mb-4">{{ loadError }}
+    <button class="btn btn-sm" @click="fetchGames">{{ $t('common.tryAgain') }}</button>
+  </div>
+  <div v-else class="stats-page">
     <!-- NASLOV -->
     <h1 class="text-2xl sm:text-3xl lg:text-4xl font-bold text-center mb-4 sm:mb-6">{{ $t('common.gamenoteStats') }}</h1>
 
@@ -81,7 +83,14 @@
         </div>
       </details>
 
-      <!-- Sažetak statistike. -->
+      <div v-if="activeFilterLabel" class="flex items-center justify-between gap-2 mb-3 bg-base-200 px-3 py-2 rounded-box text-sm">
+        <span role="status">{{ $t('ux.period', [activeFilterLabel]) }}</span>
+        <button class="btn btn-ghost btn-sm" @click="clearTimelineFilters">{{ $t('ux.clear') }}</button>
+      </div>
+      <details class="text-sm mb-3">
+        <summary class="cursor-pointer link link-hover">ⓘ {{ $t('common.totalHours') }}</summary>
+        <p class="mt-1">{{ $t('ux.hoursInfo') }}</p>
+      </details>
       <div class="stats grid grid-cols-2 grid-flow-row sm:flex shadow w-full mb-4 sm:mb-6 bg-base-200 text-center">
         <div class="stat py-3">
           <div class="stat-title text-xs">{{ $t('statsContent.gamesInThisPeriod') }}</div>
@@ -279,6 +288,7 @@
 </template>
 
 <script>
+import { parseGameDate } from '../services/gameForm.js';
 import { formatLocale, locale, t } from '../i18n/index.js';
 import { fetchUserRows } from '../services/libraryData';
 import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
@@ -354,11 +364,27 @@ export default {
 
     /* ---------- Vremenska crta ---------- */
 
+    function droppedKey(game, granularity) {
+      if (game.status !== 'dropped') return null;
+      const date = parseGameDate(game.end_date) || parseDate(game.created_at);
+      return keyFromDate(date, granularity);
+    }
+
+    const timelineDates = computed(() => {
+      const dates = [];
+      for (const game of games.value) {
+        const created = parseDate(game.created_at);
+        const started = parseGameDate(game.start_date);
+        const finished = parseGameDate(game.end_date);
+        if (created) dates.push(created);
+        if (started) dates.push(started);
+        if (finished) dates.push(finished);
+      }
+      return dates.sort((a, b) => a - b);
+    });
+
     const timeline = computed(() => {
-      const dates = games.value
-        .map(g => parseDate(g.created_at))
-        .filter(Boolean)
-        .sort((a, b) => a - b);
+      const dates = timelineDates.value;
       const first = dates[0] || new Date();
       const last = dates[dates.length - 1] || new Date();
 
@@ -381,17 +407,18 @@ export default {
 
       games.value.forEach(g => {
         const createdD = parseDate(g.created_at);
-        const endD = g.status === 'completed' ? parseDate(g.end_date) : null;
+        const endD = g.status === 'completed' ? parseGameDate(g.end_date) : null;
         const gkCreated = keyFromDate(createdD, granularity);
         const gkEnd = keyFromDate(endD, granularity);
 
         if (gkCreated && index[gkCreated] !== undefined) {
           buckets[index[gkCreated]].added++;
-          if (g.status === 'dropped') buckets[index[gkCreated]].dropped++;
           if (g.status === 'paused') buckets[index[gkCreated]].paused++;
           if (g.status === 'wishlist') buckets[index[gkCreated]].wishlist++;
           if (g.rating === 5) buckets[index[gkCreated]].fiveStar++;
         }
+        const dropped = droppedKey(g, granularity);
+        if (dropped && index[dropped] !== undefined) buckets[index[dropped]].dropped++;
         if (gkEnd && index[gkEnd] !== undefined) {
           buckets[index[gkEnd]].completed++;
           buckets[index[gkEnd]].hours += g.play_time || 0;
@@ -433,7 +460,7 @@ export default {
     }
 
     const availableYears = computed(() => {
-      const years = [...new Set(games.value.map(g => parseDate(g.created_at)?.getFullYear()).filter(Boolean))];
+      const years = [...new Set(timelineDates.value.map(date => date.getFullYear()))];
       return years.sort((a, b) => b - a);
     });
 
@@ -445,15 +472,15 @@ export default {
           const key = `${selectedYear.value}-${String(selectedMonth.value).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
           let added = 0, completed = 0, dropped = 0, paused = 0, wishlist = 0, fiveStar = 0;
           games.value.forEach(g => {
+            if (droppedKey(g, 'day') === key) dropped++;
             const ck = keyFromDate(parseDate(g.created_at), 'day');
             if (ck === key) {
               added++;
-              if (g.status === 'dropped') dropped++;
               if (g.status === 'paused') paused++;
               if (g.status === 'wishlist') wishlist++;
               if (g.rating === 5) fiveStar++;
             }
-            if (g.status === 'completed' && keyFromDate(parseDate(g.end_date), 'day') === key) completed++;
+            if (g.status === 'completed' && keyFromDate(parseGameDate(g.end_date), 'day') === key) completed++;
           });
           return { key, axisLabel: String(day), fullLabel: `${day}. ${months.value[selectedMonth.value - 1]} ${selectedYear.value}.`, added, completed, dropped, paused, wishlist, fiveStar, hours: 0 };
         });
@@ -463,15 +490,15 @@ export default {
         const key = `${selectedYear.value}-${String(i + 1).padStart(2, '0')}`;
         let added = 0, completed = 0, hours = 0, dropped = 0, paused = 0, wishlist = 0, fiveStar = 0;
         games.value.forEach(g => {
+          if (droppedKey(g, 'month') === key) dropped++;
           const ck = keyFromDate(parseDate(g.created_at), 'month');
           if (ck === key) {
             added++;
-            if (g.status === 'dropped') dropped++;
             if (g.status === 'paused') paused++;
             if (g.status === 'wishlist') wishlist++;
             if (g.rating === 5) fiveStar++;
           }
-          if (g.status === 'completed' && keyFromDate(parseDate(g.end_date), 'month') === key) {
+          if (g.status === 'completed' && keyFromDate(parseGameDate(g.end_date), 'month') === key) {
             completed++;
             hours += g.play_time || 0;
           }
@@ -508,7 +535,7 @@ export default {
     };
     const activeFilterLabel = computed(() => {
       if (selectedYear.value !== null && selectedMonth.value !== null) return `${months.value[selectedMonth.value - 1]} ${selectedYear.value}.`;
-      if (selectedYear.value !== null) return `${selectedYear.value}. godina`;
+      if (selectedYear.value !== null) return String(selectedYear.value);
       if (selectedBucket.value) return timeline.value.buckets.find(b => b.key === selectedBucket.value)?.fullLabel || selectedBucket.value;
       return null;
     });
@@ -525,21 +552,21 @@ export default {
       if (selectedYear.value !== null && selectedMonth.value !== null) {
         const key = `${selectedYear.value}-${String(selectedMonth.value).padStart(2, '0')}`;
         return games.value.filter(g => {
-          const keys = [keyFromDate(parseDate(g.created_at), 'month'), keyFromDate(parseDate(g.start_date), 'month'), keyFromDate(parseDate(g.end_date), 'month')];
+          const keys = [keyFromDate(parseDate(g.created_at), 'month'), keyFromDate(parseGameDate(g.start_date), 'month'), keyFromDate(parseGameDate(g.end_date), 'month')];
           return keys.includes(key);
         });
       }
       if (selectedYear.value !== null) {
         const yearStr = String(selectedYear.value);
         return games.value.filter(g => {
-          const keys = [keyFromDate(parseDate(g.created_at), 'year'), keyFromDate(parseDate(g.start_date), 'year'), keyFromDate(parseDate(g.end_date), 'year')];
+          const keys = [keyFromDate(parseDate(g.created_at), 'year'), keyFromDate(parseGameDate(g.start_date), 'year'), keyFromDate(parseGameDate(g.end_date), 'year')];
           return keys.includes(yearStr);
         });
       }
       if (selectedBucket.value) {
         const gran = timeline.value.granularity;
         return games.value.filter(g => {
-          const keys = [keyFromDate(parseDate(g.created_at), gran), keyFromDate(parseDate(g.start_date), gran), keyFromDate(parseDate(g.end_date), gran)];
+          const keys = [keyFromDate(parseDate(g.created_at), gran), keyFromDate(parseGameDate(g.start_date), gran), keyFromDate(parseGameDate(g.end_date), gran)];
           return keys.includes(selectedBucket.value);
         });
       }
@@ -575,8 +602,8 @@ export default {
 
     const daysBetween = (g) => {
       if (g.status !== 'completed') return null;
-      const s = parseDate(g.start_date);
-      const e = parseDate(g.end_date);
+      const s = parseGameDate(g.start_date);
+      const e = parseGameDate(g.end_date);
       if (!s || !e) return null;
       const days = Math.round((e - s) / 86400000);
       return days >= 0 ? days : null;
@@ -607,7 +634,7 @@ export default {
 
       const byYear = {};
       list.forEach(g => {
-        const e = parseDate(g.end_date);
+        const e = parseGameDate(g.end_date);
         if (e && g.status === 'completed') byYear[e.getFullYear()] = (byYear[e.getFullYear()] || 0) + 1;
       });
       const bestYearEntry = Object.entries(byYear).sort((a, b) => b[1] - a[1])[0];
@@ -1229,7 +1256,7 @@ export default {
 
     onUnmounted(destroyCharts);
 
-    return { loadError,
+    return { fetchGames, loadError,
       router,
       GAME_STATUS_MAP,
       loading,

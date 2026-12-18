@@ -78,7 +78,7 @@
 
         <p class="text-center text-sm text-base-content/60">
           {{ $t('signIn.dontHaveAnAccount') }}
-          <RouterLink to="/register" class="link link-primary font-semibold">{{ $t('signIn.signUp') }}</RouterLink>
+          <RouterLink :to="{ path: '/register', query: { redirect: $route.query.redirect } }" class="link link-primary font-semibold">{{ $t('signIn.signUp') }}</RouterLink>
         </p>
       </div>
     </div>

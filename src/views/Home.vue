@@ -1,5 +1,5 @@
 <template>
-  <div v-if="libraryError" role="alert" class="alert alert-error mb-4">{{ libraryError }}</div>
+  <div v-if="libraryError" role="alert" class="alert alert-error mb-4">{{ libraryError }} <button class="btn btn-sm" @click="fetchUserGames">{{ $t('common.tryAgain') }}</button></div>
   <div class="home">
     <div v-if="userStore.authError && !userStore.isLoggedIn" role="alert" class="alert m-4 w-auto">
       <span>{{ $t('home.signInCouldntBeVerified') }}</span>
@@ -15,17 +15,17 @@
       </section>
 
       <div class="grid grid-cols-3 gap-2 mb-6">
-        <router-link to="/library" class="stat bg-base-200 rounded-box shadow hover:bg-base-300 transition-colors cursor-pointer p-3 sm:p-4">
+        <router-link to="/library?filter=all" class="stat bg-base-200 rounded-box shadow hover:bg-base-300 transition-colors cursor-pointer p-3 sm:p-4">
           <div class="stat-title text-xs sm:text-sm">{{ $t('common.totalGames') }}</div>
           <div class="stat-value text-secondary text-xl sm:text-2xl lg:text-3xl">{{ totalGames }}</div>
           <div class="stat-desc text-xs mt-1">{{ $t('common.inCollection') }}</div>
         </router-link>
-        <router-link to="/library" class="stat bg-base-200 rounded-box shadow hover:bg-base-300 transition-colors cursor-pointer p-3 sm:p-4">
+        <router-link to="/stats" class="stat bg-base-200 rounded-box shadow hover:bg-base-300 transition-colors cursor-pointer p-3 sm:p-4">
           <div class="stat-title text-xs sm:text-sm">{{ $t('common.playtime') }}</div>
           <div class="stat-value text-accent text-xl sm:text-2xl lg:text-3xl">{{ totalHours }}</div>
           <div class="stat-desc text-xs mt-1">{{ $t('common.totalHours') }}</div>
         </router-link>
-        <router-link to="/library" class="stat bg-base-200 rounded-box shadow hover:bg-base-300 transition-colors cursor-pointer p-3 sm:p-4">
+        <router-link to="/library?filter=completed" class="stat bg-base-200 rounded-box shadow hover:bg-base-300 transition-colors cursor-pointer p-3 sm:p-4">
           <div class="stat-title text-xs sm:text-sm">{{ GAME_STATUS_MAP.completed.label }}</div>
           <div class="stat-value text-success text-xl sm:text-2xl lg:text-3xl">{{ completedGames }}</div>
           <div class="stat-desc text-xs mt-1">{{ $t('home.completedGames') }}</div>
@@ -35,7 +35,7 @@
       <section class="mb-8 sm:mb-12">
         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 sm:mb-6 gap-2">
           <h2 class="text-2xl sm:text-3xl font-bold">{{ $t('home.currentlyPlaying') }}</h2>
-          <router-link v-if="currentlyPlaying.length > 0" to="/library?filter=current" class="btn btn-sm btn-ghost">{{ $t('home.showAll') }}</router-link>
+          <router-link v-if="currentlyPlaying.length > 0" to="/library?filter=playing" class="btn btn-sm btn-ghost">{{ $t('home.showAll') }}</router-link>
         </div>
 
         <div v-if="userGamesLoading" :class="['grid', cardSizeStore.getSizeConfig(cardSizeStore.cardSize).container, cardSizeStore.getSizeConfig(cardSizeStore.cardSize).gap]">
@@ -51,8 +51,17 @@
           </div>
         </div>
 
-        <div v-else-if="currentlyPlaying.length === 0" class="alert alert-info">
+        <div v-else-if="!totalGames && !libraryError" class="card bg-base-200 p-6 items-center gap-4 text-center">
+          <h3 class="font-bold text-lg">{{ $t('ux.first') }}</h3>
+          <div class="flex flex-wrap justify-center gap-2">
+            <router-link class="btn btn-primary" to="/add-game">{{ $t('common.addToGamenote') }}</router-link>
+            <router-link class="btn btn-outline" to="/importers">{{ $t('ux.chooseSource') }} · Steam / PSN</router-link>
+          </div>
+        </div>
+        <div v-else-if="!libraryError && currentlyPlaying.length === 0" class="alert alert-info flex flex-wrap">
           <span>{{ $t('home.youArentPlayingAnyGames') }}</span>
+          <router-link class="btn btn-sm" to="/library?filter=backlog">{{ $t('ux.backlog') }}</router-link>
+          <router-link class="btn btn-sm" to="/add-game">{{ $t('common.searchGamesLabel') }}</router-link>
         </div>
         <div v-else>
           <div :class="['grid', cardSizeStore.getSizeConfig(cardSizeStore.cardSize).container, cardSizeStore.getSizeConfig(cardSizeStore.cardSize).gap]">
@@ -213,7 +222,7 @@ export default {
       loadUserData();
     });
 
-    return { libraryError,
+    return { libraryError, fetchUserGames,
       userStore,
       GAME_STATUS_MAP,
       cardSizeStore,

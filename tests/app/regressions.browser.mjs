@@ -1,3 +1,4 @@
+import { checkGameDates } from './gameDates.browser.mjs';
 import { checkLibrarySharing } from './libraryShare.browser.mjs';
 import { checkLoadingSkeletons } from './loadingSkeletons.browser.mjs';
 import { checkFrontend } from './frontend.browser.mjs';
@@ -117,7 +118,7 @@ try {
   const avatarRequests = [];
   let failAvatarProxy = false;
   let webAuthReply = route => route.fulfill({ json: { session: null } });
-  await context.route('**/*', async (route) => {
+  const handleRequest = async (route) => {
     const req = route.request(),
       url = new URL(req.url());
     if (url.hostname === 'avatar.invalid' || url.hostname === 'i.ibb.co' || url.hostname === 'i.ibb.co.com' || url.hostname === 'photos.example.org' || url.hostname === 'i.pinimg.com') {
@@ -247,7 +248,14 @@ try {
       return route.fulfill({ json: { results: [] } });
     }
     return route.fulfill({ json: { results: [], items: [], status: 'ok' } });
-  });
+  };
+  await context.route('**/*', handleRequest);
+  const initialRows = structuredClone(rows);
+  rows[0].start_date = '2024-01-01T00:00:00Z';
+  await checkGameDates(browser, server.resolvedUrls.local[0] + '__audit', handleRequest, writes);
+  rows = initialRows;
+  writes = [];
+  insertNumber = 0;
   await mockTurnstile(context);
   await page.goto(server.resolvedUrls.local[0] + '__audit');
   await page.waitForFunction(() => window.auditReady);
@@ -913,11 +921,13 @@ try {
   for (const label of ['Moje igre', 'Statistika', 'Grupe']) {
     await desktopNav.getByRole('link', { name: label, exact: true }).click();
     await page.mouse.move(0, 0);
+    await expect(desktopNav.locator('a[aria-current="page"]')).toHaveText(label);
+    await expect(desktopNav.locator('a[aria-current="page"]')).toHaveCSS('box-shadow', 'none');
     const styles = await desktopNav.locator('a').evaluateAll(links => links.map(link => {
       const style = getComputedStyle(link);
       return { background: style.backgroundColor, weight: style.fontWeight, padding: style.padding };
     }));
-    assert.ok(styles.every(style => style.background === 'rgba(0, 0, 0, 0)' && style.weight === styles[0].weight && style.padding === styles[0].padding), 'Desktop navigacija ne označava trenutnu stranicu');
+    assert.ok(styles.every(style => style.background === 'rgba(0, 0, 0, 0)' && style.weight === styles[0].weight && style.padding === styles[0].padding), 'Aktivna poveznica čuva pozadinu i dimenzije');
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await navigate('/library');

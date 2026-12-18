@@ -14,6 +14,7 @@
           <div class="text-sm">{{ error }}</div>
         </div>
       </div>
+      <button class="btn mt-4 mr-2" @click="fetchGame">{{ $t('common.tryAgain') }}</button>
       <router-link to="/" class="btn btn-primary mt-4">{{ $t('common.backToHome') }}</router-link>
     </div>
 
@@ -24,13 +25,13 @@
 
     <div v-else>
       <!-- Banner ako je igra već u kolekciji -->
-      <div v-if="gameInLibraryId" class="alert bg-gradient-to-r from-sky-400 via-blue-500 to-sky-600 text-white shadow-xl relative overflow-hidden border-2 border-sky-300 mb-6">
+      <div v-if="owned.length" class="alert bg-gradient-to-r from-sky-400 via-blue-500 to-sky-600 text-white shadow-xl relative overflow-hidden border-2 border-sky-300 mb-6">
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="stroke-current shrink-0 w-8 h-8 drop-shadow-md"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
         <div>
           <h3 class="font-bold text-lg drop-shadow">{{ $t('apiGameDetails.thisGameIsAlreadyIn') }}</h3>
           <div class="text-sm text-sky-100 drop-shadow-sm">{{ $t('apiGameDetails.youCanEditItOr') }}</div>
         </div>
-        <router-link :to="`/game/${gameInLibraryId}`" class="btn btn-sm bg-white text-blue-600 hover:bg-sky-50 border-none ml-auto shadow-md">{{ $t('apiGameDetails.viewInLibrary') }}</router-link>
+        <router-link v-for="entry in owned" :key="entry.id" :to="`/game/${entry.id}`" class="btn btn-sm bg-white text-blue-600 hover:bg-sky-50 border-none ml-auto shadow-md">{{ entry.platform || $t('apiGameDetails.viewInLibrary') }}</router-link>
       </div>
 
 <!-- Hero -->
@@ -40,8 +41,8 @@
         <div class="hero-overlay bg-gradient-to-t from-base-100 to-transparent opacity-90"></div>
         <div class="hero-content text-neutral-content w-full h-full flex flex-col justify-between items-start !p-4 sm:!p-8">
           <div v-if="!previewGameId" class="flex w-full justify-between items-start">
-            <router-link v-if="!previewGameId" to="/add-game" class="btn btn-sm btn-ghost bg-black/30 hover:bg-black/50 text-white backdrop-blur-sm">{{ $t('common.back') }}</router-link>
-            <button @click="shareGame" class="btn btn-sm btn-ghost bg-black/30 hover:bg-black/50 text-white backdrop-blur-sm gap-2">
+            <router-link v-if="!previewGameId" to="/add-game" class="btn btn-sm btn-ghost bg-black/65 hover:bg-black/80 text-white backdrop-blur-sm">{{ $t('common.back') }}</router-link>
+            <button @click="shareGame" class="btn btn-sm btn-ghost bg-black/65 hover:bg-black/80 text-white backdrop-blur-sm gap-2">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" /></svg>
               {{ $t('common.share') }}
             </button>
@@ -281,9 +282,8 @@
     </div>
 
     <!-- dodaj kolekciju -->
-    <AppModal v-if="showAddModal" :label="$t('common.addToGamenote')" :busy="saveLoading" @close="closeAddModal">
-      <div class="modal-box max-w-2xl">
-          <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-20" :aria-label="$t('common.close')" :disabled="saveLoading" @click.stop="closeAddModal">✕</button>
+    <GameFormDialog :form="collectionForm" v-slot="{ requestClose }" v-if="showAddModal" :label="$t('common.addToGamenote')" :busy="saveLoading" @close="closeAddModal">
+          <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-20" :aria-label="$t('common.close')" :disabled="saveLoading" @click.stop="requestClose">✕</button>
         <h3 class="font-bold text-2xl mb-4">{{ $t('common.addToGamenote') }}</h3>
         
         <div v-if="game" class="mb-6">
@@ -319,14 +319,14 @@
               </select>
             </div>
             
-            <div class="form-control min-w-0">
+            <div class="form-control min-w-0 max-[420px]:col-span-2">
               <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-3'">{{ $t('common.playtime') }} <span class="sr-only sm:not-sr-only">{{ $t('common.hoursLabel') }}</span></label>
               <input type="number" v-model="collectionForm.play_time" class="input input-bordered w-full min-w-0 min-h-11 sm:min-h-10" min="0"  :id="fieldId + '-3'" />
             </div>
             
-            <div class="form-control min-w-0">
+            <div class="form-control min-w-0 max-[420px]:col-span-2">
               <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-4'">{{ $t('common.status') }}</label>
-              <select v-model="collectionForm.status" class="select select-bordered w-full min-w-0 font-semibold" :class="GAME_STATUS_SELECT_CLASS[collectionForm.status]" :id="fieldId + '-4'">
+              <select :value="collectionForm.status" @change="changeGameStatus(collectionForm, $event.target.value)" class="select select-bordered w-full min-w-0 font-semibold" :class="GAME_STATUS_SELECT_CLASS[collectionForm.status]" :id="fieldId + '-4'">
                 <option value="" disabled class="bg-base-100 text-base-content font-normal">{{ statusPlaceholder }}</option>
                 <option v-for="s in GAME_STATUS" :key="s.key" :value="s.key" class="bg-base-100 text-base-content font-normal">{{ s.label }}</option>
               </select>
@@ -470,17 +470,7 @@
             </template>
           </fieldset>
 
-          <div class="grid grid-cols-2 gap-4">
-            <div class="form-control min-w-0">
-              <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-6'">{{ $t('common.startDate') }}</label>
-              <input type="date" v-model="collectionForm.start_date" class="input input-bordered w-full min-w-0 px-2 sm:px-3"  :id="fieldId + '-6'" />
-            </div>
-
-            <div class="form-control min-w-0">
-              <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-7'">{{ $t('common.endDate') }}</label>
-              <input type="date" v-model="collectionForm.end_date" class="input input-bordered w-full min-w-0 px-2 sm:px-3"  :id="fieldId + '-7'" />
-            </div>
-          </div>
+          <PlayDates :id="fieldId" :form="collectionForm" />
 
 
           <!-- Grupe/Kolekcije -->
@@ -517,15 +507,15 @@
           <div class="modal-action">
             <button type="submit" class="btn btn-primary" :disabled="saveLoading">
               <span v-if="saveLoading" class="loading loading-spinner"></span>
-              <span v-else>{{ $t('common.addToGamenote') }}</span>
+              <span v-else>{{ owned.length ? $t('ux.another') : $t('common.addToGamenote') }}</span>
             </button>
-            <button type="button" @click="closeAddModal" class="btn btn-secondary">
+            <button type="submit" name="another" class="btn btn-ghost btn-sm text-primary" :disabled="saveLoading">{{ $t('ux.more') }}</button>
+            <button type="button" @click="requestClose" class="btn btn-secondary">
               {{ $t('common.cancel') }}
             </button>
           </div>
         </form>
-      </div>
-    </AppModal>
+    </GameFormDialog>
     <div v-if="toast.show" role="status" aria-atomic="true" class="toast toast-top toast-end z-50">
       <div class="alert shadow-lg" :class="toast.type === 'success' ? 'alert-success' : 'alert-error'">
         <svg v-if="toast.type === 'success'" xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
@@ -536,15 +526,19 @@
 </template>
 
 <script>
+import { shareLink } from '../services/shareLink.js';
 import { formatLocale, t } from '../i18n/index.js';
 import ScreenshotViewer from '../components/ScreenshotViewer.vue';
 import { useStatusPlaceholder } from '../composables/useStatusPlaceholder.js';
 import { handleTabKeys } from '../services/tabNavigation.js';
 import { useId } from 'vue';
+import GameFormDialog from '../components/GameFormDialog.vue';
+import PlayDates from '../components/PlayDates.vue';
+import { notify } from '../services/notice.js';
 import AppModal from '../components/AppModal.vue';
 import { usePageTitle } from '../composables/usePageTitle';
-import { buildGameUpdate, progressFields } from '../services/gameForm';
-import { ref, onMounted, onBeforeUnmount, computed, watch, reactive } from 'vue';
+import { buildGameUpdate, progressFields, changeGameStatus, resetNewGameDates } from '../services/gameForm';
+import { nextTick, ref, onMounted, onBeforeUnmount, computed, watch, reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useGamesApi } from '../services/gamesApi';
 import { useUserStore } from '../stores/user';
@@ -556,7 +550,7 @@ import { listGroups, addGameToGroup } from '../services/groupsApi';
 import PlatformIcon from '../components/PlatformIcon.vue';
 
 export default {
-  components: { ScreenshotViewer, AppModal, PlatformIcon },
+  components: { GameFormDialog, PlayDates, ScreenshotViewer, AppModal, PlatformIcon },
   props: {
     previewGameId: { type: String, default: '' },
     previewPlatforms: { type: Array, default: () => [] }
@@ -571,7 +565,7 @@ export default {
     
     const game = ref(null);
     if (!props.previewGameId) usePageTitle(() => String(game.value?.id) === String(route.params.id) ? game.value?.name : '');
-    const gameInLibraryId = ref(null);
+    const owned = ref([]);
     const loading = ref(true);
     const error = ref(null);
     const screenshots = ref([]);
@@ -603,6 +597,7 @@ export default {
       rating: 0,
       notes: '',
       start_date: '',
+      autoStart: false,
       end_date: '',
       status: '',
       progress_mode: 'completion_standard',
@@ -638,7 +633,7 @@ export default {
       loading.value = true;
       error.value = null;
       game.value = null;
-      gameInLibraryId.value = null;
+      owned.value = [];
       screenshots.value = [];
       gameSeries.value = [];
       showAddModal.value = false;
@@ -651,13 +646,13 @@ export default {
         const [pictures, series, library] = await Promise.all([
           gamesApi.getGameScreenshots(gameId).catch(() => []),
           gamesApi.getGameSeries(gameId).catch(() => ({ results: [] })),
-          userId ? supabase.from('games').select('id').eq('user_id', userId).eq('game_api_id', String(gameId)).limit(1) : { data: [] },
+          userId ? supabase.from('games').select('id, platform').eq('user_id', userId).eq('game_api_id', String(gameId)) : { data: [] },
         ]);
         if (version !== loadVersion || disposed || (!props.previewGameId && userId !== userStore.user?.id)) return;
         game.value = details;
         screenshots.value = pictures;
         gameSeries.value = series.results || [];
-        gameInLibraryId.value = library.data?.[0]?.id || null;
+        owned.value = library.data || [];
       } catch (failure) {
         if (version === loadVersion) error.value = failure.message || t('common.couldntLoadTheData');
       } finally {
@@ -686,6 +681,7 @@ export default {
     // Auto-set progress mode based on selected platform in modal
     watch(() => collectionForm.platform, (newPlatform) => {
       if (!newPlatform) return;
+      collectionForm.progress_source = newPlatform;
       const newMode = getProgressModeFromPlatform(newPlatform);
       collectionForm.progress_mode = newMode;
       
@@ -716,10 +712,10 @@ export default {
       if (!game.value) return;
       try {
         const shareUrl = `${window.location.origin}/shared?id=${game.value.id}`;
-        await navigator.clipboard.writeText(shareUrl);
+        if (!await shareLink(shareUrl)) return;
         showToast(t('common.linkCopiedToClipboard'));
       } catch (err) {
-        console.error('Failed to copy text: ', err);
+        showToast(t('ux.shareFailed'));
       }
     };
     
@@ -882,10 +878,12 @@ export default {
       if (!userStore.user) {
         return;
       }
-      if (!groups.value.length) {
-        await loadGroups();
-      }
-      const firstPlatform = game.value?.platforms?.[0]?.platform?.name || '';
+      const version = loadVersion;
+      if (!groups.value.length) await loadGroups();
+      if (disposed || version !== loadVersion || !game.value || showAddModal.value) return;
+      resetCollectionForm();
+      const supported = platforms.filter(platform => game.value?.platforms?.some(item => item.platform?.name === platform));
+      const firstPlatform = supported.length === 1 ? supported[0] : '';
       collectionForm.title = game.value?.name || '';
       collectionForm.platform = collectionForm.platform || firstPlatform;
       
@@ -914,18 +912,12 @@ export default {
         collectionForm.progress_source = firstPlatform || '';
       }
       
-      try {
-        const achievementsData = await gamesApi.getGameAchievements(props.previewGameId || route.params.id);
-        
-        if (achievementsData && achievementsData.count > 0) {
-          collectionForm.progress_total = achievementsData.count;
-          collectionForm.progress_value = 0;
-          
-        }
-      } catch {
-        // Zadrži postojeći broj postignuća.
+      const count = gamesApi.achievementCount(game.value);
+      if (count > 0) {
+        collectionForm.progress_total = count;
+        collectionForm.progress_value = 0;
       }
-      
+      resetNewGameDates(collectionForm);
       showAddModal.value = true;
     };
 
@@ -935,7 +927,7 @@ export default {
       resetCollectionForm();
     };
 
-    const saveToCollection = async () => {
+    const saveToCollection = async (event) => {
       if (props.previewGameId) return;
       if (saveLoading.value) return;
       saveError.value = '';
@@ -1031,12 +1023,11 @@ export default {
           }
         }
 
-        if (groupFailed) showToast(t('apiGameDetails.theGameWasAddedBut'), 'error');
-        else showToast(t('apiGameDetails.wasAddedToYourCollection', [collectionForm.title]));
+        notify(groupFailed ? t('apiGameDetails.theGameWasAddedBut') : t('ux.added'), newGameId, groupFailed);
         closeAddModal();
-        setTimeout(() => router.push('/library'), 1000);
+        await nextTick();
+        router.push(event?.submitter?.name === 'another' ? '/add-game' : '/library');
       } catch (error) {
-        console.error('Error saving game:', error);
         saveError.value = error.message || t('apiGameDetails.couldntAddTheGame');
       } finally {
         saveLoading.value = false;
@@ -1045,12 +1036,12 @@ export default {
     
     onMounted(fetchGame);
     
-    return { handleTabKeys,  fieldId,
+    return { fetchGame, handleTabKeys,  fieldId, changeGameStatus,
       PROGRESS_MODES,
       statusPlaceholder, GAME_STATUS, GAME_STATUS_SELECT_CLASS,
       selectedCollectionProgressMode,
       game,
-      gameInLibraryId,
+      owned,
       loading,
       error,
       screenshots,

@@ -30,7 +30,7 @@
     <div v-if="warning" role="status" class="alert alert-warning"><span>{{ warning }}</span></div>
     <div v-if="busy && !games.length && !wizardOpen" role="status" class="flex items-center gap-2 text-sm"><span class="loading loading-spinner loading-sm"></span>{{ progress }}</div>
 
-    <ImporterGameList v-if="profile && games.length"
+    <ImporterGameList :outcome="outcome" v-if="profile && games.length"
       source="steam" :games="listGames" :selected-new="selected" :selected-existing="selected"
       :extras="extras" :groups="groups" :status-options="statusOptions" :ready="libraryReady"
       :busy="!!busy" :refresh-label="$t('steamImporter.refreshFromSteam')" metadata-required
@@ -82,6 +82,7 @@ const wizardOpen = ref(false);
 const profile = ref(null);
 watch(profile, value => emit('connection-change', { connected: Boolean(value), name: value?.name || '' }), { immediate: true });
 const games = ref([]);
+const outcome = ref(null);
 const syncedAt = ref(null);
 const selected = ref({});
 const extras = ref({});
@@ -178,6 +179,7 @@ async function markExisting(signal) {
 function applyMatches(rows) {
   for (const game of games.value) {
     const match = resolveImporterGame(rows, 'steam', game, choices.value[game.appId]);
+    const previousId = game._match?.id;
     game._resolution = match;
     game._match = match.row;
     game._ambiguous = match.blocked;
@@ -186,7 +188,7 @@ function applyMatches(rows) {
     if (extras.value[game.appId].statusAutomatic) {
       extras.value[game.appId].status = importerStatus(extras.value[game.appId], game.achievements?.earned, game.achievements?.total);
     }
-    if (match.row || match.blocked) selected.value[game.appId] = false;
+    if (match.blocked || previousId !== match.row?.id) selected.value[game.appId] = false;
   }
 }
 
@@ -234,6 +236,7 @@ function disconnect() {
   games.value = [];
   selected.value = {};
   extras.value = {};
+  outcome.value = null;
   syncedAt.value = null;
   notice.value = t('steamImporter.steamProfileDisconnected');
   errorMessage.value = '';
@@ -246,6 +249,7 @@ async function saveSelected(existing) {
   if (!toSave.length) return;
   const signal = startOperation(existing ? 'sync' : 'import');
   total.value = toSave.length;
+  const pending = new Set(toSave.map(game => String(game.appId)));
   let saved = 0;
   let unavailable = 0;
   let groupFailures = 0;
@@ -333,6 +337,7 @@ async function saveSelected(existing) {
       checkActive(signal);
       game.achievements = achievements;
       selected.value[game.appId] = false;
+      pending.delete(String(game.appId));
       saved++;
       done.value++;
     }
@@ -342,6 +347,7 @@ async function saveSelected(existing) {
     }
   } finally {
     if (!signal.aborted) {
+      outcome.value = { existing, saved, pending };
       notice.value = t('steamImporter.selectedGamesProgress', [existing ? t('steamImporter.synced') : t('steamImporter.imported'), saved, toSave.length]);
       const warnings = [];
       if (unresolved.length) warnings.push(t('steamImporter.chooseAnExistingGameOr', [unresolved.join(', ')]));

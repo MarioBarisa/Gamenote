@@ -38,7 +38,7 @@
       </div>
     </figure>
     <div class="card-body flex flex-col" :class="sizeCfg.cardBody">
-      <h2 class="card-title font-bold mb-1 line-clamp-1" :class="sizeCfg.titleSize">{{ game.title }}</h2>
+      <h2 class="card-title font-bold mb-1 line-clamp-2" :title="game.title" :class="sizeCfg.titleSize">{{ game.title }}</h2>
       <!-- Status badge -->
       <div v-if="gameStatus" class="mb-2">
         <span :class="[`badge ${sizeCfg.badge} font-semibold`, statusBadgeClass]">
@@ -128,7 +128,7 @@
 
 <!-- Play time -->
 <div class="text-xs sm:text-sm min-h-5 flex items-center opacity-70">
-  {{ game.play_time || 0 }}{{ $t('gameCard.hPlayed') }}
+  {{ playedTime }}
 </div>
 
 <!-- Progress -->
@@ -163,6 +163,7 @@
 </template>
 
 <script>
+import { parseGameDate } from '../services/gameForm.js';
 import { formatLocale, t } from '../i18n/index.js';
 import AppModal from './AppModal.vue';
 import { useCardSizeStore } from '../stores/cardSize';
@@ -291,6 +292,13 @@ export default {
       return 'Achievements';
     },
     achievementPercent() { return this.progress.percent ?? 0; },
+    playedTime() {
+      const hours = this.game.play_time;
+      if (hours == null || hours === '') return '—';
+      const minutes = Math.round(Number(hours) * 60);
+      if (minutes % 60) return t('ux.time', [Math.floor(minutes / 60), minutes % 60]);
+      return minutes / 60 + t('gameCard.hPlayed');
+    },
     gameStatus() {
       // Podrži i stariji zapis statusa.
       if (this.game?.status) return this.game.status;
@@ -314,10 +322,6 @@ export default {
     }
   },
   methods: {
-    truncateText(text, maxLength) {
-      if (!text) return '';
-      return text.length > maxLength ? text.substring(0, maxLength) + '...' : text;
-    },
     getGameImage(game) {
       return game.image_url || game.background_image || '/game-placeholder.svg';
     },
@@ -332,20 +336,11 @@ export default {
       image.onerror = null;
       if (!image.src.endsWith('/game-placeholder.svg')) image.src = '/game-placeholder.svg';
     },
-    renderStars(rating) {
-      const stars = [];
-      for (let i = 1; i <= 5; i++) {
-        stars.push(i <= rating);
-      }
-      return stars;
-    },
     formatDate(dateStr) {
-  if (!dateStr) return null;
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return null;
-  return d.toLocaleDateString(formatLocale.value, { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
+      const date = parseGameDate(dateStr);
+      if (!date) return null;
+      return date.toLocaleDateString(formatLocale.value, { day: '2-digit', month: '2-digit', year: 'numeric' });
+    }
   }
 };
 </script>

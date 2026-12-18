@@ -1,5 +1,5 @@
 <template>
-  <div v-if="error" role="alert" class="alert alert-error mb-4">{{ error }}</div>
+  <div v-if="error" role="alert" class="alert alert-error mb-4">{{ error }} <button class="btn btn-sm" @click="fetchAll">{{ $t('common.tryAgain') }}</button></div>
   <div class="group-details">
     <div v-if="loading" class="space-y-6">
       <div class="skeleton h-8 w-64 max-w-full" aria-hidden="true"></div>
@@ -150,6 +150,7 @@
       <div class="modal-box">
           <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-20" :aria-label="$t('common.close')" :disabled="bulkRemoving" @click.stop="showBulkDeleteModal = false">✕</button>
         <h3 class="font-bold text-lg">{{ $t('groupDetails.removeGamesFromTheGroup') }}</h3>
+        <p class="mt-2 text-sm">{{ $t('ux.stays') }}</p>
         <p class="py-3 text-sm">
           {{ $t('groupDetails.areYouSureYouWant') }}
           <strong>{{ selectedGameIds.size }} {{ selectedGameIds.size === 1 ? 'igru' : (selectedGameIds.size % 10 >= 2 && selectedGameIds.size % 10 <= 4 && (selectedGameIds.size % 100 < 12 || selectedGameIds.size % 100 > 14) ? $t('groupDetails.gamesToRemoveUnit') : $t('common.gameCountUnit')) }}</strong>
@@ -446,7 +447,7 @@ export default {
     watch(() => route.params.id, fetchAll);
     onBeforeUnmount(() => { loadVersion++; });
 
-    return { 
+    return { fetchAll,
       loading, error,
       group, 
       groupGames, 

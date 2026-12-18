@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import daisyThemes from 'daisyui/theme/object';
 import { fetchUserRows } from '../../src/services/libraryData.js';
-import { createGameForm, buildGameUpdate } from '../../src/services/gameForm.js';
+import { createGameForm, buildGameUpdate, todayISODate, endDateForStatus, changeGameStatus, parseGameDate, resetNewGameDates } from '../../src/services/gameForm.js';
+import { shareLink } from '../../src/services/shareLink.js';
 import { validateBackup } from '../../src/services/backupValidation.js';
 import { getGamerCardStats, PLAYER_TITLES } from '../../src/services/gamerCard.js';
 import { getProfileAchievements } from '../../src/services/profileAchievements.js';
@@ -287,6 +288,87 @@ test('obrazac čuva nulu i usklađuje PSN postotak', () => {
   assert.throws(() => buildGameUpdate({ ...form, start_date: '2026-02-01', end_date: '2026-01-01' }), /Datum/);
 });
 
+test('pomoćni datumi automatski pune početak i kraj', () => {
+  assert.match(todayISODate(), /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(endDateForStatus('completed'), todayISODate());
+  assert.equal(endDateForStatus('dropped'), todayISODate());
+  assert.equal(endDateForStatus('completed', '2024-01-01'), '2024-01-01');
+  assert.equal(endDateForStatus('playing'), undefined);
+  assert.equal(endDateForStatus('paused', '2024-01-01'), '2024-01-01');
+});
+
+test('lokalna ponoć ljeti i zimi čuva kalendarski dan', () => {
+  const previous = process.env.TZ;
+  try {
+    for (const [zone, summer, winter] of [
+      ['Europe/Zagreb', '22:00', '23:00'],
+      ['America/Los_Angeles', '07:00', '08:00'],
+      ['UTC', '00:00', '00:00'],
+    ]) {
+      process.env.TZ = zone;
+      for (const [month, hour] of [['07', summer], ['01', winter]]) {
+        const day = zone === 'Europe/Zagreb' ? '14' : '15';
+        const midnight = Date.parse(`2025-${month}-${day}T${hour}:00Z`);
+        assert.equal(todayISODate(new Date(midnight - 1)), `2025-${month}-14`);
+        assert.equal(todayISODate(new Date(midnight + 1)), `2025-${month}-15`);
+      }
+      for (const suffix of ['', 'T00:00:00Z', 'T23:59:00-08:00']) {
+        assert.equal(todayISODate(parseGameDate('2025-01-01' + suffix)), '2025-01-01');
+      }
+    }
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});
+
+test('prvi izbor statusa i promjene prije spremanja', () => {
+  const today = todayISODate();
+  const base = { title: 'Igra', platform: 'PC' };
+  for (const status of ['playing', 'paused', 'completed', 'dropped', 'backlog', 'wishlist']) {
+    const form = { ...base, status: '', start_date: '', end_date: '' };
+    resetNewGameDates(form);
+    assert.equal(form.start_date, today);
+    changeGameStatus(form, status);
+    const row = buildGameUpdate(form);
+    assert.equal(row.start_date, ['backlog', 'wishlist'].includes(status) ? null : today);
+    assert.equal(row.end_date, ['completed', 'dropped'].includes(status) ? today : null);
+    for (const previous of ['wishlist', 'backlog']) {
+      const edit = createGameForm({ ...base, status: previous });
+      changeGameStatus(edit, status);
+      assert.equal(edit.start_date, status === 'playing' ? today : '');
+      assert.equal(edit.end_date, row.end_date || '');
+      changeGameStatus(edit, previous);
+      assert.equal(edit.start_date, '');
+      assert.equal(edit.end_date, row.end_date || '');
+    }
+  }
+  for (const status of ['completed', 'dropped']) {
+    const form = createGameForm({ ...base, status: 'playing', start_date: today });
+    changeGameStatus(form, status);
+    changeGameStatus(form, 'playing');
+    changeGameStatus(form, 'wishlist');
+    assert.equal(form.end_date, today);
+    assert.equal(form.start_date, today);
+  }
+});
+
+test('uređivanje čuva timestamp i odbija obrnuti raspon', () => {
+  const original = { title: 'A', platform: 'PC', status: 'completed', start_date: '2025-01-10T23:50:00Z', end_date: '2025-02-20T00:00:00Z' };
+  const form = createGameForm(original);
+  changeGameStatus(form, 'playing');
+  const update = buildGameUpdate(form, original);
+  assert.equal(update.start_date, original.start_date);
+  assert.equal(update.end_date, original.end_date);
+  for (const start_date of [undefined, null, '', '2025-02-20']) {
+    assert.equal(buildGameUpdate({ ...form, start_date }).start_date, start_date || null);
+  }
+  const waiting = createGameForm({ ...original, status: 'backlog', start_date: null });
+  changeGameStatus(waiting, 'playing');
+  assert.equal(waiting.end_date, '2025-02-20');
+  assert.throws(() => buildGameUpdate(waiting), /Datum završetka ne može biti prije datuma početka igranja/);
+});
+
 test('backup provjerava verziju i sve veze', () => {
   const data = { version: 1, games: [{ id: 'game', title: 'Igra' }], groups: [{ id: 'group', name: 'Grupa' }], gameGroups: [{ game_id: 'game', group_id: 'group' }] };
   assert.equal(validateBackup(data), data);
@@ -349,4 +431,21 @@ test('OG metapodaci ne umeću HTML i čuvaju odgovor', async () => {
     globalThis.fetch = originalFetch;
     globalThis.Deno = originalDeno;
   }
+});
+
+test('dijeljenje kopira poveznicu samo kad je potrebno', async context => {
+  const url = 'https://example.test/shared?id=42';
+  const copied = [];
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  context.after(() => Object.defineProperty(globalThis, 'navigator', original));
+  const device = { clipboard: { writeText: value => copied.push(value) } };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: device });
+  assert.equal(await shareLink(url), true);
+  device.share = async data => assert.deepEqual(data, { url });
+  assert.equal(await shareLink(url), false);
+  device.share = () => Promise.reject(new DOMException('Cancel', 'AbortError'));
+  assert.equal(await shareLink(url), false);
+  device.share = () => Promise.reject(new Error('Unavailable'));
+  assert.equal(await shareLink(url), true);
+  assert.deepEqual(copied, [url, url]);
 });

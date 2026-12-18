@@ -173,17 +173,35 @@
     <!-- Teme Sekcija -->
     <div>
       <h2 class="text-2xl font-bold mb-4">{{ $t('themeSettings.availableThemes') }}</h2>
+      <div class="flex flex-wrap gap-2 mb-4">
+        <input type="search" v-model="search" class="input grow" :placeholder="$t('ux.findTheme')" :aria-label="$t('ux.findTheme')" />
+        <select v-model="mode" class="select w-auto" :aria-label="$t('ux.filterThemes')">
+          <option v-for="name in ['all', 'light', 'dark', 'favorite', 'recent']" :key="name" :value="name">{{ $t(`ux.${name}`) }}</option>
+        </select>
+        <button class="btn btn-outline" @click="resetLook">{{ $t('ux.defaultLook') }}</button>
+      </div>
+      <details class="mb-5">
+        <summary class="cursor-pointer font-semibold">{{ $t('ux.preview') }}</summary>
+        <div class="mx-auto mt-3 max-w-full" :style="{ width: previewWidth }">
+          <GameCard :game="{ title: 'Gamenote', platform: 'PC', status: 'playing', rating: 5, play_time: 12.5 }" />
+        </div>
+      </details>
+      <p v-if="!themes.length" role="status">{{ $t('ux.noResults') }}</p>
       <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        <div v-for="theme in themeStore.availableThemes" :key="theme.name" class="rounded-lg">
+        <div v-for="theme in themes" :key="theme.name" class="rounded-lg">
           <div :data-theme="theme.name"
             class="card relative has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary cursor-pointer hover:scale-105 transition-all duration-300 border-2 bg-base-100 shadow-md overflow-hidden"
             :class="{
               'border-primary shadow-xl scale-105 ring-2 ring-primary': themeStore.currentTheme === theme.name,
               'border-base-300 hover:border-primary': themeStore.currentTheme !== theme.name
             }">
+            <button class="btn btn-ghost btn-sm btn-circle absolute top-2 right-1 z-20 text-base-content text-lg"
+              :aria-label="$t('ux.star', [theme.label])" :aria-pressed="favorites.includes(theme.name)" @click="toggleFavorite(theme.name)">
+              {{ favorites.includes(theme.name) ? '★' : '☆' }}
+            </button>
             <input type="radio" name="ui-theme" class="absolute inset-0 z-10 w-full h-full opacity-0 cursor-pointer" :aria-label="theme.label" :checked="themeStore.currentTheme === theme.name" @change="switchTheme(theme.name)" />
             <div class="card-body p-4 pointer-events-none">
-              <div class="font-bold text-sm mb-3 text-base-content">{{ theme.label }}</div>
+              <div class="font-bold text-sm mb-3 pr-6 break-words text-base-content">{{ theme.label }}</div>
 
               <div class="flex gap-1 mb-2">
                 <div class="bg-primary rounded flex-1 h-8"></div>
@@ -225,8 +243,7 @@
     </div>
 
     <div class="alert">
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="stroke-info shrink-0 import { t } from '../i18n/index.js';
-w-6 h-6">
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="stroke-info shrink-0 w-6 h-6">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
           d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
       </svg>
@@ -244,7 +261,8 @@ w-6 h-6">
 <script setup>
 import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import { t } from '../i18n/index.js';
-import { ref } from 'vue';
+import GameCard from '../components/GameCard.vue';
+import { ref, computed, watch } from 'vue';
 import TcgConfirmation from '../components/TcgConfirmation.vue';
 import { useThemeStore } from '../stores/theme';
 import { useCardSizeStore } from '../stores/cardSize';
@@ -270,8 +288,58 @@ const getCurrentThemeDescription = () => {
   return theme ? theme.description : t('themeSettings.noDescription');
 };
 
+const mode = ref('all');
+const search = ref('');
+const favorites = ref(readList('favorites'));
+let recent = readList('recent');
+const recentOrder = ref(recent);
+const initialTheme = themeStore.currentTheme;
+// Ne pomiči fokusirani radio gumb.
+watch(mode, value => {
+  if (value === 'recent') recentOrder.value = recent;
+});
+const previewWidth = computed(() => ({ small: '10rem', medium: '13rem', large: '17rem' })[cardSizeStore.cardSize]);
+const dark = new Set(['sunset', 'dim', 'night', 'dark', 'luxury', 'halloween', 'aqua', 'abyss',
+  'coffee', 'business', 'dracula', 'forest', 'synthwave', 'black']);
+const themes = computed(() => {
+  const list = themeStore.availableThemes.filter(theme => {
+    if (!theme.label.toLowerCase().includes(search.value.trim().toLowerCase())) return false;
+    if (mode.value === 'favorite') return favorites.value.includes(theme.name);
+    if (mode.value === 'recent') return recentOrder.value.includes(theme.name);
+    if (mode.value === 'all') return true;
+    return dark.has(theme.name) === (mode.value === 'dark');
+  });
+  if (mode.value === 'recent') return list.sort((a, b) => recentOrder.value.indexOf(a.name) - recentOrder.value.indexOf(b.name));
+  return list.sort((a, b) => Number(b.name === initialTheme) - Number(a.name === initialTheme));
+});
+
+function readList(key) {
+  try {
+    const list = JSON.parse(localStorage.getItem('gamenote.themes.' + key));
+    if (Array.isArray(list)) return list.filter(name => typeof name === 'string');
+  } catch { /* Neispravna pohrana. */ }
+  return [];
+}
+function saveList(key, list) {
+  try { localStorage.setItem('gamenote.themes.' + key, JSON.stringify(list)); }
+  catch { /* Pohrana nije dostupna. */ }
+}
+function toggleFavorite(name) {
+  if (favorites.value.includes(name)) favorites.value = favorites.value.filter(item => item !== name);
+  else favorites.value.push(name);
+  saveList('favorites', favorites.value);
+}
+function resetLook() {
+  mode.value = 'all';
+  search.value = '';
+  switchTheme('dark');
+  themeStore.setTcgMode(false);
+  cardSizeStore.saveCardSize('medium');
+}
+
 const switchTheme = (themeName) => {
-  console.log('🎨 Klikam na temu:', themeName);
+  recent = [themeName, ...recent.filter(name => name !== themeName)].slice(0, 5);
+  saveList('recent', recent);
   themeStore.setTheme(themeName);
 };
 </script>

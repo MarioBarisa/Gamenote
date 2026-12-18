@@ -7,6 +7,7 @@
     <div class="modal-box max-w-lg">
       <header class="flex justify-between items-center gap-3 mb-4"><h2 class="font-bold text-xl">{{ $t('comparisonShareButton.shareComparison') }}</h2><button type="button" class="btn btn-sm btn-circle btn-ghost" :aria-label="$t('comparisonShareButton.closeComparisonSharing')" @click="close">✕</button></header>
       <template v-if="allowed && link">
+        <ShareLinkButton :key="link" :link="link" />
         <code :id="copyId" class="block rounded bg-base-300 px-3 py-2 text-xs sm:text-sm break-all select-all" :aria-label="$t('comparisonShareButton.comparisonLink')" v-on="nativeCommands ? { command: handleCommand } : {}">{{ link }}</code>
         <div class="flex gap-2 mt-4">
           <button type="button" class="btn btn-sm btn-primary" command="--copy" :commandfor="copyId" v-on="nativeCommands ? {} : { click: copy }">{{ $t('common.copyLink') }}</button>
@@ -19,6 +20,7 @@
   </AppModal>
 </template>
 <script setup>
+import ShareLinkButton from './ShareLinkButton.vue';
 import { t } from '../i18n/index.js';
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import AppModal from './AppModal.vue';

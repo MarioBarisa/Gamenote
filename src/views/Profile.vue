@@ -48,12 +48,12 @@
             <form class="profile-form" method="post" @submit.prevent="updatePassword">
               <div class="form-control">
                 <label for="profile-new-password" class="label mb-1">{{ $t('common.newPassword') }}</label>
-                <input id="profile-new-password" v-model="passwordForm.newPassword" type="password" autocomplete="new-password"
+                <PasswordField id="profile-new-password" v-model="passwordForm.newPassword" autocomplete="new-password"
                   class="input input-bordered w-full" :placeholder="$t('profile.atLeast6Characters')" minlength="6" />
               </div>
               <div class="form-control">
                 <label for="profile-confirm-password" class="label mb-1">{{ $t('common.confirmPassword') }}</label>
-                <input id="profile-confirm-password" v-model="passwordForm.confirmPassword" type="password" autocomplete="new-password"
+                <PasswordField id="profile-confirm-password" v-model="passwordForm.confirmPassword" autocomplete="new-password"
                   class="input input-bordered w-full" :placeholder="$t('profile.repeatPassword')" />
               </div>
               <div v-if="passwordForm.newPassword && !passwordsMatch" class="text-error text-sm">
@@ -267,7 +267,7 @@
           <div v-if="needsReauth" class="mt-4 p-3 bg-warning/20 rounded-lg border border-warning/40">
             <p class="text-sm font-medium mb-2">{{ $t('profile.yourSessionHasExpiredSign') }}</p>
             <input v-model="reauthEmail" type="email" class="input input-bordered w-full mb-2" placeholder="Email" />
-            <input v-model="reauthPassword" type="password" class="input input-bordered w-full mb-2" :placeholder="$t('common.password')" />
+            <PasswordField v-model="reauthPassword"  class="input input-bordered w-full mb-2" :placeholder="$t('common.password')" />
             <p v-if="reauthError" class="text-error text-sm mb-2">{{ reauthError }}</p>
             <button @click="handleReauthAndDelete" class="btn btn-warning w-full" :disabled="deletingAccount">
               <span v-if="deletingAccount" class="loading loading-spinner"></span>
@@ -308,6 +308,7 @@
 </template>
 
 <script>
+import PasswordField from '../components/PasswordField.vue';
 import { formatLocale, t } from '../i18n/index.js';
 import ProfileInfoButton from '../components/ProfileInfoButton.vue';
 import LibraryShareButton from '../components/LibraryShareButton.vue';
@@ -337,7 +338,7 @@ import { SIGNATURE_THEMES, GENRE_THEMES, signatureForGenre, cardColorValue, card
 
 
 export default {
-  components: { ProfileInfoButton, LibraryShareButton, RecapEntry, GamenoteBanner, GamerCard, CardThemePicker, CardThemePreview,
+  components: { PasswordField, ProfileInfoButton, LibraryShareButton, RecapEntry, GamenoteBanner, GamerCard, CardThemePicker, CardThemePreview,
     AchievementIcon, ProfileMfa, MfaCodeInput, MfaDialog },
   setup() {
     const router = useRouter();

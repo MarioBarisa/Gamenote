@@ -16,6 +16,7 @@
           <div class="text-sm">{{ error }}</div>
         </div>
       </div>
+      <button class="btn mt-4 mr-2" @click="fetchGame">{{ $t('common.tryAgain') }}</button>
       <router-link to="/library" class="btn btn-primary mt-4">{{ $t('gameDetails.backToLibrary') }}</router-link>
     </div>
 
@@ -51,8 +52,8 @@
         <div class="hero-overlay bg-gradient-to-t from-base-100 to-transparent opacity-90"></div>
         <div class="hero-content text-neutral-content w-full h-full flex flex-col justify-between items-start !p-4 sm:!p-8">
           <div class="flex w-full justify-between items-start">
-            <router-link to="/library" class="btn btn-sm btn-ghost bg-black/30 hover:bg-black/50 text-white backdrop-blur-sm">{{ $t('common.back') }}</router-link>
-            <button @click="shareGame" class="btn btn-sm btn-ghost bg-black/30 hover:bg-black/50 text-white backdrop-blur-sm gap-2">
+            <router-link to="/library" class="btn btn-sm btn-ghost bg-black/65 hover:bg-black/80 text-white backdrop-blur-sm">{{ $t('common.back') }}</router-link>
+            <button @click="shareGame" class="btn btn-sm btn-ghost bg-black/65 hover:bg-black/80 text-white backdrop-blur-sm gap-2">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" /></svg>
               {{ $t('common.share') }}
             </button>
@@ -392,9 +393,8 @@
       </AppModal>
     </div>
 
-    <AppModal v-if="editMode" :label="$t('gameDetails.editGame')" :busy="saveLoading" @close="cancelEdit">
-      <div class="modal-box max-w-2xl">
-          <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-20" :aria-label="$t('common.close')" :disabled="saveLoading" @click.stop="cancelEdit">✕</button>
+    <GameFormDialog :form="editForm" v-slot="{ requestClose }" v-if="editMode" :label="$t('gameDetails.editGame')" :busy="saveLoading" @close="cancelEdit">
+          <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-20" :aria-label="$t('common.close')" :disabled="saveLoading" @click.stop="requestClose">✕</button>
         <h3 class="font-bold text-2xl mb-4">{{ $t('gameDetails.editGame') }}</h3>
         
         <div class="mb-6">
@@ -412,7 +412,6 @@
         </div>
 
         <form @submit.prevent="saveGame" class="space-y-6 game-form">
-          <div v-if="mutationError" role="alert" class="alert alert-error">{{ mutationError }}</div>
           <div class="grid grid-cols-2 gap-4">
             <div class="form-control col-span-2 sm:col-span-1">
               <label class="label font-medium" :for="fieldId + '-1'">{{ $t('common.name') }}</label>
@@ -429,14 +428,14 @@
               </select>
             </div>
 
-            <div class="form-control min-w-0">
+            <div class="form-control min-w-0 max-[420px]:col-span-2">
               <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-3'">{{ $t('common.playtime') }} <span class="sr-only sm:not-sr-only">{{ $t('common.hoursLabel') }}</span></label>
               <input type="number" v-model.number="editForm.play_time" class="input input-bordered w-full min-w-0 min-h-11 sm:min-h-10" min="0"  :id="fieldId + '-3'" />
             </div>
 
-            <div class="form-control min-w-0">
+            <div class="form-control min-w-0 max-[420px]:col-span-2">
               <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-4'">{{ $t('common.status') }}</label>
-              <select v-model="editForm.status" class="select select-bordered w-full min-w-0 font-semibold" :class="GAME_STATUS_SELECT_CLASS[editForm.status]" :id="fieldId + '-4'">
+              <select :value="editForm.status" @change="changeGameStatus(editForm, $event.target.value)" class="select select-bordered w-full min-w-0 font-semibold" :class="GAME_STATUS_SELECT_CLASS[editForm.status]" :id="fieldId + '-4'">
                 <option value="" disabled class="bg-base-100 text-base-content font-normal">{{ statusPlaceholder }}</option>
                 <option v-for="s in GAME_STATUS" :key="s.key" :value="s.key" class="bg-base-100 text-base-content font-normal">{{ s.label }}</option>
               </select>
@@ -580,17 +579,7 @@
             </template>
           </fieldset>
 
-          <div class="grid grid-cols-2 gap-4">
-            <div class="form-control min-w-0">
-              <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-6'">{{ $t('common.startDate') }}</label>
-              <input type="date" v-model="editForm.start_date" class="input input-bordered w-full min-w-0 px-2 sm:px-3"  :id="fieldId + '-6'" />
-            </div>
-
-            <div class="form-control min-w-0">
-              <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-7'">{{ $t('common.endDate') }}</label>
-              <input type="date" v-model="editForm.end_date" class="input input-bordered w-full min-w-0 px-2 sm:px-3"  :id="fieldId + '-7'" />
-            </div>
-          </div>
+          <PlayDates :id="fieldId" :form="editForm" />
 
 
           <!-- Grupe/Kolekcije -->
@@ -622,18 +611,18 @@
             <textarea v-model="editForm.notes" class="textarea textarea-bordered h-24 w-full" :id="fieldId + '-17'"></textarea>
           </div>
           
+          <div v-if="mutationError" role="alert" class="alert alert-error">{{ mutationError }}</div>
           <div class="modal-action">
             <button type="submit" class="btn btn-primary" :disabled="saveLoading">
               <span v-if="saveLoading" class="loading loading-spinner"></span>
               <span v-else>{{ $t('common.saveChanges') }}</span>
             </button>
-            <button type="button" @click="cancelEdit" class="btn btn-secondary">
+            <button type="button" @click="requestClose" class="btn btn-secondary">
               {{ $t('common.cancel') }}
             </button>
           </div>
         </form>
-      </div>
-    </AppModal>
+    </GameFormDialog>
     <AppModal v-if="showDeleteModal" :label="$t('common.confirmDeletion')" :busy="deleteLoading" @close="showDeleteModal = false">
       <div class="modal-box">
           <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-20" :aria-label="$t('common.close')" :disabled="deleteLoading" @click.stop="showDeleteModal = false">✕</button>
@@ -658,15 +647,19 @@
 </template>
 
 <script>
+import { shareLink } from '../services/shareLink.js';
 import { formatLocale, t } from '../i18n/index.js';
 import ScreenshotViewer from '../components/ScreenshotViewer.vue';
 import { useStatusPlaceholder } from '../composables/useStatusPlaceholder.js';
 import { handleTabKeys } from '../services/tabNavigation.js';
 import { useId } from 'vue';
 import { cardProgress } from '../services/cardProgress.js';
+import GameFormDialog from '../components/GameFormDialog.vue';
+import PlayDates from '../components/PlayDates.vue';
+import { notify } from '../services/notice.js';
 import AppModal from '../components/AppModal.vue';
 import { usePageTitle } from '../composables/usePageTitle';
-import { createGameForm, buildGameUpdate, progressModeForPlatform } from '../services/gameForm';
+import { createGameForm, buildGameUpdate, progressModeForPlatform, changeGameStatus, parseGameDate } from '../services/gameForm';
 import { ref, onMounted, onBeforeUnmount, reactive, computed, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { supabase } from '../supabase';
@@ -678,7 +671,7 @@ import { listGroups, listGameGroups, addGameToGroup, removeGameFromGroup } from 
 import PlatformIcon from '../components/PlatformIcon.vue';
 
 export default {
-  components: { ScreenshotViewer, AppModal, PlatformIcon },
+  components: { GameFormDialog, PlayDates, ScreenshotViewer, AppModal, PlatformIcon },
   props: {
     editMode: {
       type: Boolean,
@@ -701,7 +694,7 @@ export default {
     let hydrating = false;
     const saveLoading = ref(false);
     const deleteLoading = ref(false);
-    const editMode = ref(props.editMode);
+    const editMode = ref(false);
     const showDeleteModal = ref(false);
     const selectedScreenshotIndex = ref(null);
     const allGroups = ref([]);
@@ -743,10 +736,10 @@ export default {
       if (!game.value) return;
       try {
         const shareUrl = `${window.location.origin}/shared?id=${game.value.game_api_id}`;
-        await navigator.clipboard.writeText(shareUrl);
+        if (!await shareLink(shareUrl)) return;
         showToast(t('common.linkCopiedToClipboard'));
       } catch (err) {
-        console.error('Failed to copy text: ', err);
+        showToast(t('ux.shareFailed'));
       }
     };
     
@@ -828,7 +821,7 @@ export default {
       selectedScreenshotIndex.value = null;
       showDeleteModal.value = false;
       showNotesModal.value = false;
-      editMode.value = props.editMode;
+      editMode.value = false;
       try {
         if (!userId) {
           error.value = t('gameDetails.signInToViewThe');
@@ -845,6 +838,9 @@ export default {
         allGroups.value = groups;
         gameGroups.value = links;
         await resetForm();
+        if (props.editMode && version === loadVersion) {
+          editMode.value = true;
+        }
         checkDescriptionOverflow();
       } catch (fetchError) {
         if (version === loadVersion) error.value = fetchError.message || t('gameDetails.couldntLoadTheGame');
@@ -892,7 +888,7 @@ export default {
           mutationError.value = t('gameDetails.signInToSaveThe');
           return;
         }
-        const updateData = buildGameUpdate(editForm);
+        const updateData = buildGameUpdate(editForm, game.value);
         const { data, error } = await supabase.from('games').update(updateData).eq('user_id', userId).eq('id', gameId).select('id');
         if (error) {
           mutationError.value = error.message || t('gameDetails.couldntSaveChanges');
@@ -919,6 +915,7 @@ export default {
         if (userId !== userStore.user?.id || gameId !== game.value?.id) return;
         gameGroups.value = links;
         editMode.value = false;
+        notify(t('ux.saved'));
       } catch (error) {
         mutationError.value = (gameSaved ? t('gameDetails.theGameWasSavedBut') : '') + (error.message || t('gameDetails.couldntSaveChanges'));
       } finally {
@@ -1171,8 +1168,8 @@ export default {
     
     const formatDate = (dateString) => {
       if (!dateString) return 'N/A';
-      const d = new Date(dateString);
-      if (isNaN(d.getTime())) return 'N/A';
+      const d = parseGameDate(dateString);
+      if (!d) return 'N/A';
       return d.toLocaleDateString(formatLocale.value);
     };
 
@@ -1205,7 +1202,7 @@ export default {
     });
     onBeforeUnmount(() => { loadVersion++; });
     
-    return { handleTabKeys,  fieldId,
+    return { fetchGame, handleTabKeys,  fieldId, changeGameStatus,
       mutationError, changePlatform,
       PROGRESS_MODES,
       statusPlaceholder, GAME_STATUS, GAME_STATUS_SELECT_CLASS,

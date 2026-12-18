@@ -112,7 +112,7 @@ export async function checkMfa(browser, origin) {
       await page.setViewportSize({ width, height: 844 });
       await expect(otp).toBeVisible();
       const offset = await otp.evaluate(input => {
-        const field = input.closest('label').getBoundingClientRect();
+        const field = input.getBoundingClientRect();
         const box = input.closest('.modal-box').getBoundingClientRect();
         return Math.abs(field.left + field.width / 2 - box.left - box.width / 2);
       });
@@ -136,9 +136,19 @@ export async function checkMfa(browser, origin) {
     await expect.poll(() => page.evaluate(() => window.mfaControl.removed)).toBe(1);
     await reauth('Uključi TOTP');
     await expect(otp).toHaveAttribute('autocomplete', 'one-time-code');
-    await expect(modal.locator('.otp > span')).toHaveCount(6);
+    await expect(otp).toHaveCount(1);
+    await expect(otp).toHaveAccessibleName('Šesteroznamenkasti kod iz autentifikatora');
+    await expect(otp).toHaveAttribute('inputmode', 'numeric');
     await checkCenteredCode(320);
-    await otp.fill('123456');
+    await otp.pressSequentially('12345');
+    assert.equal(await otp.evaluate(input => input.validity.valid), false);
+    await otp.press('6');
+    await expect(otp).toHaveValue('123456');
+    assert.equal(await otp.evaluate(input => {
+      const style = getComputedStyle(input);
+      return input.validity.valid && input.scrollWidth <= input.clientWidth &&
+        input.offsetHeight >= 44 && parseFloat(style.paddingRight) >= 32 && style.textAlign === 'center';
+    }), true);
     await modal.getByRole('button', { name: 'Potvrdi i uključi' }).click();
     await expect(modal.getByRole('alert')).toHaveText(/Kod nije točan/);
     await otp.evaluate(input => {
@@ -181,7 +191,21 @@ export async function checkMfa(browser, origin) {
     await page.evaluate(() => window.mfaRouter.push('/library'));
     await expect(page).toHaveURL(/\/login/);
     await expect(modal).toBeVisible();
-    await otp.fill('042136');
+    await otp.click();
+    await page.keyboard.insertText('042 136');
+    await expect(otp).toHaveValue('042136');
+    await otp.fill('999999');
+    await otp.evaluate(input => {
+      input.value = '012 345';
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await expect(otp).toHaveValue('012345');
+    await otp.evaluate(input => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', '042-136');
+      input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+    });
+    await expect(otp).toHaveValue('042136');
     await modal.getByRole('button', { name: 'Potvrdi kod' }).click();
     await expect(page).toHaveURL(/\/library$/);
     await expect(page.getByRole('heading', { name: 'Moje igre', exact: true })).toBeVisible();

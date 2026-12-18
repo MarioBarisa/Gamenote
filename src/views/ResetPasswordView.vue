@@ -23,14 +23,14 @@
             <label class="label" for="new-password">
               <span class="label-text">{{ $t('common.newPassword') }}</span>
             </label>
-            <input
+            <PasswordField
               id="new-password"
-              type="password"
+
               v-model="newPassword"
               placeholder="••••••••"
               class="input input-bordered w-full"
               required
-              autocomplete="new-password"
+             autocomplete="new-password"
             />
             <p v-if="fieldError" class="text-error text-sm mt-1">{{ fieldError }}</p>
           </div>
@@ -39,14 +39,14 @@
             <label class="label" for="confirm-new-password">
               <span class="label-text">{{ $t('common.confirmPassword') }}</span>
             </label>
-            <input
+            <PasswordField
               id="confirm-new-password"
-              type="password"
+
               v-model="confirmPassword"
               placeholder="••••••••"
               class="input input-bordered w-full"
               required
-              autocomplete="new-password"
+             autocomplete="new-password"
             />
             <p v-if="confirmError" class="text-error text-sm mt-1">{{ confirmError }}</p>
           </div>
@@ -71,6 +71,7 @@
 </template>
 
 <script setup>
+import PasswordField from '../components/PasswordField.vue';
 import { t } from '../i18n/index.js';
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -98,8 +99,8 @@ const updating = ref(false)
 onMounted(async () => {
   try {
     const { data: { session }, error } = await supabase.auth.getSession();
-    if (error) throw error;
-    if (!session || !recoveryState.active) errorMsg.value = recoveryState.error || t('resetPasswordView.theLinkIsInvalidOr');
+    if (error) errorMsg.value = t('resetPasswordView.aPasswordResetSessionIs');
+    else if (!session || !recoveryState.active) errorMsg.value = recoveryState.error || t('resetPasswordView.theLinkIsInvalidOr');
     else userStore.setSession(session);
   } catch {
     errorMsg.value = t('resetPasswordView.aPasswordResetSessionIs');

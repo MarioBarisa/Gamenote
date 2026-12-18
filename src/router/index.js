@@ -1,14 +1,17 @@
 import { nextTick } from 'vue';
 import { pageFailure } from '../services/pageFailure';
 import { updateMetadata } from '../services/seo';
+import { useLibraryUiStore } from '../stores/libraryUi';
 import { useUserStore } from '../stores/user';
 import { createRouter, createWebHistory } from 'vue-router';
+
+const gameRoutes = ['game-details', 'edit-game', 'api-game-details'];
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   scrollBehavior(to, from, saved) {
     if (to.path === from.path) return false;
-    if (to.name === 'library' && ['game-details', 'edit-game', 'api-game-details'].includes(from.name)) return false;
+    if (to.name === 'library' && gameRoutes.includes(from.name)) return false;
     return saved || { top: 0 };
   },
   routes: [
@@ -173,6 +176,9 @@ const router = createRouter({
 
 router.afterEach(async (to, from, failure) => {
   if (failure) return;
+  if (gameRoutes.includes(from.name) && !gameRoutes.includes(to.name) && to.name !== 'library') {
+    useLibraryUiStore().consumeRestore();
+  }
   pageFailure.value = false;
   updateMetadata(to);
   if (!from.name || to.path === from.path) return;

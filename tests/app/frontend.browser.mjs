@@ -167,6 +167,14 @@ export async function checkFrontend(browser, origin, artifacts) {
         await expect(page.locator('.game-card')).toHaveCount(8);
       }
     }
+    await expect(page.getByRole('button', { name: 'Uredi Igra 0' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Playing', exact: true }).click();
+    await navigate('/game/frontend-0');
+    await navigate('/');
+    await page.locator('a[href="/library?filter=completed"]').click();
+    await expect(page.getByRole('button', { name: 'Completed', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Sve', exact: true }).click();
+    await expect(page.locator('.game-card')).toHaveCount(8);
     const readsBeforeSort = gameReads;
     await page.getByText('Sortiraj', { exact: true }).click();
     await page.keyboard.press('Escape');
@@ -176,6 +184,12 @@ export async function checkFrontend(browser, origin, artifacts) {
     await expect(page.locator('.game-card').first()).toContainText('Igra 7');
     assert.equal(gameReads, readsBeforeSort);
     const search = page.getByRole('textbox', { name: 'Pretraži igre' });
+    await page.keyboard.press('/');
+    await expect(search).toBeFocused();
+    await search.fill('Igra 3');
+    await expect(page.locator('.game-card')).toHaveCount(1);
+    await search.press('Escape');
+    await expect(search).toHaveValue('');
     await search.fill('nema-ove-igre');
     await expect(page.getByText('Nema rezultata pretrage', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Očisti pretragu', exact: true }).click();
@@ -196,8 +210,27 @@ export async function checkFrontend(browser, origin, artifacts) {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Širina ${width}: nema horizontalnog prelijevanja`);
       await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
       await page.screenshot({ path: `${artifacts}/frontend-library-${width}.png`, fullPage: true });
+      if (width < 1024) {
+        const nav = page.locator('.btm-nav');
+        await page.evaluate(() => window.scrollTo({ top: 260, behavior: 'instant' }));
+        await expect(nav).toHaveCSS('height', '56px');
+        await expect.poll(() => nav.evaluate(bar => {
+          const box = bar.getBoundingClientRect();
+          return [...bar.querySelectorAll('.rounded-full')].map(circle => {
+            const rect = circle.getBoundingClientRect();
+            return [rect.top - box.top, box.bottom - rect.bottom];
+          });
+        })).toEqual(Array(5).fill([8, 8]));
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        await expect(nav).toHaveCSS('height', '80px');
+        await expect.poll(() => nav.evaluate(bar => {
+          const tops = [...bar.querySelectorAll('.rounded-full')].map(circle => circle.getBoundingClientRect().top);
+          return Math.max(...tops) - Math.min(...tops);
+        })).toBeLessThan(1);
+      }
     }
     async function checkRating(dialog, name) {
+      await expect(dialog.locator(':scope > .modal-box')).toHaveCSS('opacity', '1');
       for (const width of [320, 640, 1024, 1440]) {
         await page.setViewportSize({ width, height: 1000 });
         const group = dialog.getByRole('radiogroup', { name: 'Ocjena (1-5)', exact: true });
@@ -215,6 +248,7 @@ export async function checkFrontend(browser, origin, artifacts) {
           const status = element.getBoundingClientRect();
           const platform = form.querySelector('select[id$="-2"]').getBoundingClientRect();
           const playtime = form.querySelector('input[id$="-3"]').getBoundingClientRect();
+          if (width < 420) return status.y > playtime.y && Math.abs(status.width - platform.width) < 1;
           return Math.abs(status.width - playtime.width) < 1 && Math.abs(status.y - playtime.y) < 1 && (width < 640 || Math.abs(status.x - platform.x) < 1);
         }, width)).toBe(true);
         const dates = await dialog.locator('input[type="date"]').evaluateAll(elements => elements.map(element => {
@@ -222,7 +256,8 @@ export async function checkFrontend(browser, origin, artifacts) {
           const form = element.closest('form').getBoundingClientRect();
           return { top: bounds.top, fits: bounds.left >= form.left && bounds.right <= form.right };
         }));
-        assert.ok(dates.every(date => date.fits && Math.abs(date.top - dates[0].top) < 1), `${name}/${width}: datumi u istom redu bez prelijevanja`);
+        assert.ok(dates.every(date => date.fits), `${name}/${width}: datumi bez prelijevanja`);
+        assert.ok(width < 420 ? dates[1].top > dates[0].top : Math.abs(dates[1].top - dates[0].top) < 1, `${name}/${width}: ${JSON.stringify(dates)}`);
         const progress = dialog.getByRole('group', { name: 'Napredak igre', exact: true });
         await expect(dialog.getByText('Brojevi iz RAWG baze mogu biti neprecizni!', { exact: true })).toHaveCount(0);
         for (const mode of PROGRESS_MODES) {
@@ -280,6 +315,7 @@ export async function checkFrontend(browser, origin, artifacts) {
       }
       await dialog.screenshot({ animations: 'disabled', path: `${artifacts}/rating-${name}.png` });
       await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Odbaci izmjene' }).click();
       await expect(dialog).toHaveCount(0);
     }
     async function checkScreenshot(open) {
@@ -471,12 +507,14 @@ export async function checkFrontend(browser, origin, artifacts) {
         await page.getByRole('button', { name: 'Dodaj u Gamenote', exact: true }).click();
       }
       const dialog = page.getByRole('dialog', { name: 'Dodaj u Gamenote', exact: true });
-      await dialog.getByLabel('Platforma', { exact: true }).selectOption('PC');
+      await expect(dialog.getByLabel('Platforma', { exact: true })).toHaveValue('PC');
+      await dialog.getByLabel('Status', { exact: true }).selectOption('paused');
       await dialog.getByRole('button', { name: 'Dodaj u Gamenote', exact: true }).click();
       await expect(dialog.getByRole('alert')).toHaveText('Testna greška spremanja');
       await expect(dialog).toBeVisible();
       await expect(page.getByRole('alert')).toHaveCount(1);
       await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Odbaci izmjene' }).click();
       await expect(dialog).toHaveCount(0);
     }
     await navigate('/groups/frontend-group');
@@ -497,10 +535,31 @@ export async function checkFrontend(browser, origin, artifacts) {
     await page.locator('footer').getByLabel('Language', { exact: true }).selectOption('hr');
     await expect(settingsLanguage).toHaveValue('hr');
     const light = page.getByRole('radio', { name: '☀️ Light', exact: true });
+    const findTheme = page.getByRole('searchbox', { name: 'Pretraži teme' });
+    await findTheme.fill('Light');
+    const favorite = page.getByRole('button', { name: /Omiljena tema.*Light/ });
+    await favorite.click();
+    await findTheme.clear();
+    const mode = page.getByRole('combobox', { name: 'Filtriraj teme' });
+    await mode.selectOption('favorite');
+    await expect(favorite).toHaveAttribute('aria-pressed', 'true');
+    await mode.selectOption('light');
     await light.focus();
     await page.keyboard.press('Space');
     await expect(light).toBeChecked();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    const radios = page.locator('input[name="ui-theme"]');
+    const order = await radios.evaluateAll(inputs => inputs.map(input => input.getAttribute('aria-label')));
+    for (const index of [1, 2]) {
+      await page.keyboard.press('ArrowRight');
+      await expect(page.getByRole('radio', { name: order[index], exact: true })).toBeChecked();
+    }
+    await mode.selectOption('recent');
+    const recent = await radios.evaluateAll(inputs => inputs.map(input => input.getAttribute('aria-label')));
+    await radios.first().focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('radio', { name: recent[2], exact: true })).toBeChecked();
     await page.getByRole('radio', { name: 'Mala veličina kartica', exact: true }).check();
     await expect(page.getByRole('radio', { name: 'Mala veličina kartica', exact: true })).toBeChecked();
     await navigate('/importers');
@@ -510,6 +569,9 @@ export async function checkFrontend(browser, origin, artifacts) {
     await expect(page.getByRole('tab', { name: 'Steam', exact: true })).toBeFocused();
     await expect(page.getByRole('tab', { name: 'Steam', exact: true })).toHaveAttribute('aria-selected', 'true');
     rows[7].created_at = '2025-02-01T00:00:00';
+    rows[7].status = 'dropped';
+    rows[7].start_date = '2023-12-31';
+    rows[7].end_date = '2024-01-01T00:00:00Z';
     await navigate('/stats');
     await expect(page.locator('canvas').first()).toHaveAttribute('aria-label', 'Igre kroz vrijeme');
     await page.getByText('Podaci grafova', { exact: true }).click();
@@ -526,6 +588,13 @@ export async function checkFrontend(browser, origin, artifacts) {
     await expect(periodCount).toHaveText('7');
     await page.getByRole('button', { name: 'Poništi filter', exact: true }).click();
     await expect(periodCount).toHaveText('8');
+    const year = page.getByRole('combobox', { name: 'Godina', exact: true });
+    await year.selectOption('2023');
+    await expect(periodCount).toHaveText('1');
+    await year.selectOption('2024');
+    await expect(periodCount).toHaveText('1');
+    const january = timelineTable.getByRole('row').filter({ hasText: 'Sij 2024.' });
+    await expect(january.getByRole('cell').nth(2)).toHaveText('1');
     await navigate('/privacy');
     const profileTrigger = page.getByLabel('Izbornik profila', { exact: true });
     for (const width of [390, 1440]) {

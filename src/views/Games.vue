@@ -74,12 +74,18 @@
 
         <!-- Filter Tabs -->
         <div class="library-status-actions flex flex-col-reverse lg:flex-row lg:items-start gap-3 min-w-0">
-          <LibraryStatusFilters class="min-w-0 lg:flex-1" :model-value="activeFilter" ratings @update:model-value="filterGames" />
+          <LibraryStatusFilters :counts="loading ? undefined : counts" class="min-w-0 lg:flex-1" :model-value="activeFilter" ratings @update:model-value="filterGames" />
           <div class="shrink-0"><LibraryShareButton /></div>
         </div>
 
         <!-- Toolbar -->
-        <LibraryToolbar v-model="searchQuery" :sort-value="sortField + ':' + sortOrder" @sort="changeSort">
+        <LibraryToolbar :placeholder="$t('ux.find')" v-model="searchQuery" :sort-value="sortField + ':' + sortOrder" @sort="changeSort">
+          <template #controls>
+            <select v-if="platforms.length" v-model="platform" class="select select-bordered w-full sm:w-auto sm:max-w-48" :aria-label="$t('common.platform')">
+              <option value="">{{ $t('ux.allPlatforms') }}</option>
+              <option v-for="item in platforms" :key="item">{{ item }}</option>
+            </select>
+          </template>
           <div class="library-toolbar-actions flex items-center gap-3 w-full md:w-auto">
             <TcgShareToggle class="btn-sm sm:btn-md" :model-value="themeStore.tcgMode" @update:model-value="themeStore.setTcgMode($event)" />
           <router-link to="/add-game" class="btn btn-primary btn-sm sm:btn-md flex-1 md:flex-none shadow">
@@ -90,6 +96,10 @@
           </router-link>
           </div>
         </LibraryToolbar>
+        <div v-if="!loading && !error && (platform || searchQuery.trim() || activeFilter !== 'all')" class="flex items-center justify-between gap-2 text-sm">
+          <span role="status">{{ $t('ux.results', [filteredGames.length, games.length]) }}</span>
+          <button type="button" class="btn btn-ghost btn-sm" @click="clearFilters">{{ $t('ux.clear') }}</button>
+        </div>
       </div>
 
       <LoadingCardGrid v-if="loading" :layout="cardSizeStore.getSizeConfig(cardSizeStore.cardSize)" />
@@ -101,6 +111,7 @@
             d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
         <span>{{ error }}</span>
+        <button class="btn btn-sm" @click="fetchGames(true)">{{ $t('common.tryAgain') }}</button>
       </div>
 
       <div v-else-if="!userStore.isLoggedIn" class="text-center py-12">
@@ -134,12 +145,11 @@
           </svg>
         </div>
         <h3 class="text-xl font-bold mb-2">
-          {{ searchQuery.trim() ? $t('games.noSearchResults') : activeFilter !== 'all' ? $t('games.noGamesMatchTheSelected') : $t('games.noGamesToShow') }}
+          {{ searchQuery.trim() ? $t('games.noSearchResults') : platform || activeFilter !== 'all' ? $t('games.noGamesMatchTheSelected') : $t('games.noGamesToShow') }}
         </h3>
         <p class="text-gray-400 mb-6">
-          {{ searchQuery.trim() ? $t('games.tryADifferentTitle') : activeFilter !== 'all' ? $t('games.tryChangingTheFilter') : $t('games.addYourFirstGameTo') }}
+          {{ searchQuery.trim() ? $t('games.tryADifferentTitle') : platform || activeFilter !== 'all' ? $t('games.tryChangingTheFilter') : $t('games.addYourFirstGameTo') }}
         </p>
-        <button v-if="searchQuery.trim()" class="btn btn-outline mr-2" @click="searchQuery = ''">{{ $t('common.clearSearch') }}</button>
         <button v-if="activeFilter !== 'all'" @click="filterGames('all')" class="btn btn-outline mr-2">
           {{ $t('common.clearFilter') }}
         </button>
@@ -191,7 +201,7 @@ export default {
     const apiGameDetails = ref(null);
     const sortField = ref(libraryUiStore.sortField);
     const sortOrder = ref(libraryUiStore.sortOrder);
-    const activeFilter = ref(libraryUiStore.activeFilter);
+    const activeFilter = ref(libraryUiStore.activeFilter === 'current' ? 'playing' : libraryUiStore.activeFilter);
     const filterDropdownLabel = ref(null);
     const searchQuery = ref(libraryUiStore.searchQuery);
     const existingGameId = ref(null);
@@ -273,6 +283,26 @@ export default {
       libraryUiStore.saveViewState({ filter });
     };
 
+    const platform = ref(libraryUiStore.platform);
+    const platforms = computed(() => [...new Set(games.value.map(game => game.platform).filter(Boolean))].sort());
+    const counts = computed(() => {
+      const result = { all: games.value.length, 'rated-4': 0, 'rated-5': 0 };
+      for (const game of games.value) {
+        if (game.status) result[game.status] = (result[game.status] || 0) + 1;
+        if (game.rating >= 4) result['rated-4']++;
+        if (game.rating === 5) result['rated-5']++;
+      }
+      return result;
+    });
+    function clearFilters() {
+      platform.value = '';
+      searchQuery.value = '';
+      filterGames('all');
+    }
+    watch(platform, value => {
+      libraryUiStore.platform = value;
+      libraryUiStore.saveViewState({});
+    });
     const filteredGames = computed(() => {
       let filtered;
 
@@ -307,9 +337,9 @@ export default {
           filtered = games.value;
       }
 
-      // Filtriraj po search query
+      if (platform.value) filtered = filtered.filter(game => game.platform === platform.value);
       if (searchQuery.value.trim()) {
-        const query = searchQuery.value.toLowerCase();
+        const query = searchQuery.value.trim().toLowerCase();
         filtered = filtered.filter(game => 
           game.title.toLowerCase().includes(query) ||
           game.genre?.toLowerCase().includes(query) ||
@@ -337,7 +367,7 @@ export default {
       : filteredGames.value.slice(0, visibleCount.value));
     const showMoreGames = () => { visibleCount.value += 40; };
 
-    watch([activeFilter, searchQuery, sortField, sortOrder], () => { visibleCount.value = 40; });
+    watch([platform, activeFilter, searchQuery, sortField, sortOrder], () => { visibleCount.value = 40; });
     watch(gridEnd, (element, oldElement, onCleanup) => {
       if (!element || typeof IntersectionObserver === 'undefined') return;
       const observer = new IntersectionObserver(entries => {
@@ -420,9 +450,9 @@ export default {
 
     onMounted(() => {
       document.addEventListener('visibilitychange', refreshOnVisible);
-      if (route.query.filter) {
-        activeFilter.value = route.query.filter;
-        libraryUiStore.saveViewState({ filter: route.query.filter });
+      if (route.query.filter && !libraryUiStore.shouldRestore) {
+        clearFilters();
+        filterGames(route.query.filter === 'current' ? 'playing' : route.query.filter);
       }
       if (route.query.api_id) {
         fetchApiGameDetails(route.query.api_id);
@@ -444,6 +474,7 @@ export default {
       isApiGame,
       sortField,
       sortOrder,
+      platform, platforms, counts, clearFilters, fetchGames,
       activeFilter,
       filteredGames,
       visibleGames,

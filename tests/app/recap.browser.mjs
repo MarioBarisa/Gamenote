@@ -376,6 +376,13 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
     await page.setViewportSize({ width: 390, height: 720 });
     await open.click();
     await expect(modal.getByRole('heading', { name: 'Gamenote Recap 2026' })).toBeVisible();
+    await modal.getByRole('button', { name: 'Resume recap', exact: true }).click();
+    await expect(modal.getByRole('heading', { name: 'Recap Collectible' })).toBeVisible();
+    await modal.getByRole('button', { name: 'Watch again', exact: true }).click();
+    await modal.getByRole('button', { name: 'Chapter 2', exact: true }).click();
+    await expect(modal.locator('.recap-segment.current')).toHaveAttribute('aria-label', 'Chapter 2');
+    await modal.getByRole('button', { name: 'Final card', exact: true }).click();
+    await modal.getByRole('button', { name: 'Watch again', exact: true }).click();
     const box = await modal.locator('.modal-box').boundingBox();
     assert.ok(box.width <= 391 && box.height <= 721);
     assert.ok(box.width >= 380 && box.height >= 705);

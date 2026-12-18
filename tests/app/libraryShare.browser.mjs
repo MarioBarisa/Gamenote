@@ -346,6 +346,12 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
   await expect(addDialog.getByLabel('Status', { exact: true })).toHaveValue('backlog');
   await expect(addDialog.getByLabel('Ocjena', { exact: true })).toHaveValue('0');
   await expect(addDialog.getByLabel('Sati igranja', { exact: true })).toHaveValue('');
+  const dates = addDialog.locator('input[type=date]');
+  await addDialog.getByLabel('Status', { exact: true }).selectOption('playing');
+  await expect(dates.first()).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await addDialog.getByLabel('Status', { exact: true }).selectOption('backlog');
+  await expect(dates.first()).toHaveValue('');
+  await expect(dates.last()).toHaveValue('');
   await addDialog.getByLabel('Platforma', { exact: true }).fill('PlayStation 5');
   for (const failure of [{ code: '42501', message: 'Tehnička poruka' }, { message: 'Testna greška dodavanja' }]) {
     gameSaveFailure = failure;
@@ -364,6 +370,8 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
   assert.equal(insertedGames[0].rating, null);
   assert.equal(insertedGames[0].play_time, null);
   assert.equal(insertedGames[0].status, 'backlog');
+  assert.equal(insertedGames[0].start_date, null);
+  assert.equal(insertedGames[0].end_date, null);
   await addDialog.getByRole('button', { name: 'Zatvori dodavanje igre', exact: true }).click();
   await expect(ownGameButton).toHaveClass(/btn-success/);
   await gameDialog.getByRole('button', { name: 'Zatvori igru', exact: true }).first().click();

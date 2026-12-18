@@ -1,7 +1,7 @@
 <template>
-  <dialog ref="dialog" class="modal" aria-labelledby="add-shared-title" @cancel="preventSavingClose">
-    <div class="modal-box max-w-2xl">
-      <div class="flex items-start justify-between gap-3"><h2 id="add-shared-title" class="text-xl font-bold">{{ $t('common.addToGamenote') }}</h2><button type="button" class="btn btn-sm btn-circle btn-ghost shrink-0" :aria-label="$t('addSharedGameModal.closeAddGame')" :disabled="saving" @click="dialog.close()">✕</button></div>
+  <GameFormDialog v-if="opened" :label="$t('common.addToGamenote')" :form="form" :busy="saving" :saved="added"
+    v-slot="{ requestClose }" @close="opened = false">
+      <div class="flex items-start justify-between gap-3"><h2 id="add-shared-title" class="text-xl font-bold">{{ $t('common.addToGamenote') }}</h2><button type="button" class="btn btn-sm btn-circle btn-ghost shrink-0" :aria-label="$t('addSharedGameModal.closeAddGame')" :disabled="saving" @click="requestClose">✕</button></div>
       <p class="text-sm opacity-70 mt-2">{{ $t('addSharedGameModal.youreAddingYourOwnEntry') }}</p>
       <form class="grid sm:grid-cols-2 gap-4 mt-5" @submit.prevent="save">
         <p v-if="error" role="alert" class="alert alert-error sm:col-span-2">{{ error }}</p>
@@ -9,32 +9,33 @@
         <label class="sm:col-span-2">{{ $t('common.name') }}<input v-model="form.title" class="input input-bordered w-full" required :disabled="saving || added" /></label>
         <label>{{ $t('common.platform') }}<input v-model="form.platform" class="input input-bordered w-full" list="shared-platforms" required :disabled="saving || added" /></label>
         <datalist id="shared-platforms"><option v-for="platform in platforms" :key="platform">{{ platform }}</option></datalist>
-        <label>{{ $t('common.status') }}<select :aria-label="$t('common.status')" v-model="form.status" class="select select-bordered w-full" :disabled="saving || added"><option v-for="status in GAME_STATUS" :key="status.key" :value="status.key">{{ status.label }}</option></select></label>
+        <label>{{ $t('common.status') }}<select :aria-label="$t('common.status')" :value="form.status" @change="changeGameStatus(form, $event.target.value)" class="select select-bordered w-full" :disabled="saving || added"><option v-for="status in GAME_STATUS" :key="status.key" :value="status.key">{{ status.label }}</option></select></label>
         <label>{{ $t('common.rating') }}<select :aria-label="$t('common.rating')" v-model.number="form.rating" class="select select-bordered w-full" :disabled="saving || added"><option :value="0">{{ $t('addSharedGameModal.noRating') }}</option><option v-for="star in 5" :key="star" :value="star">{{ star }}/5</option></select></label>
         <label>{{ $t('common.hoursPlayed') }}<input v-model="form.play_time" type="number" min="0" step="1" class="input input-bordered w-full" :disabled="saving || added" /></label>
-        <label>{{ $t('addSharedGameModal.startedPlaying') }}<input v-model="form.start_date" type="date" class="input input-bordered w-full" :disabled="saving || added" /></label>
-        <label>{{ $t('addSharedGameModal.finishedPlaying') }}<input v-model="form.end_date" type="date" class="input input-bordered w-full" :disabled="saving || added" /></label>
+        <fieldset class="sm:col-span-2" :disabled="saving || added">
+          <PlayDates id="shared-game" :form="form" />
+        </fieldset>
         <label class="sm:col-span-2">{{ $t('addSharedGameModal.personalNote') }}<textarea v-model="form.notes" maxlength="10000" class="textarea textarea-bordered w-full" :disabled="saving || added"></textarea></label>
         <fieldset v-if="groups.length" class="sm:col-span-2" :disabled="saving || added"><legend class="mb-2">{{ $t('addSharedGameModal.addToGroups') }}</legend><label v-for="group in groups" :key="group.id" class="flex items-center gap-2 py-1"><input v-model="form.group_ids" type="checkbox" :value="group.id" class="checkbox checkbox-sm" />{{ group.name }}</label></fieldset>
-        <div class="sm:col-span-2 flex justify-end gap-2"><button v-if="!added" class="btn btn-primary" :disabled="saving">{{ saving ? $t('common.saving') : $t('common.addToGamenote') }}</button></div>
+        <div class="modal-action sm:col-span-2 flex justify-end gap-2"><button v-if="!added" class="btn btn-primary" :disabled="saving">{{ saving ? $t('common.saving') : $t('common.addToGamenote') }}</button></div>
       </form>
-    </div>
-    <form method="dialog" class="modal-backdrop"><button :disabled="saving">{{ $t('common.close') }}</button></form>
-  </dialog>
+  </GameFormDialog>
 </template>
 <script setup>
+import GameFormDialog from './GameFormDialog.vue';
+import PlayDates from './PlayDates.vue';
 import { t } from '../i18n/index.js';
 import { onUnmounted, reactive, ref, watch } from 'vue';
 import { supabase } from '../supabase.js';
 import { invalidateGames } from '../services/libraryCache.js';
 import { useUserStore } from '../stores/user.js';
-import { createGameForm, buildGameUpdate, progressModeForPlatform } from '../services/gameForm.js';
+import { createGameForm, buildGameUpdate, progressModeForPlatform, changeGameStatus } from '../services/gameForm.js';
 import { listGroups, addGameToGroup } from '../services/groupsApi.js';
 import { PROGRESS_MODE_MAP } from '../constants/progressModes.js';
 import { GAME_STATUS } from '../constants/gameStatus.js';
 const userStore = useUserStore();
 const emit = defineEmits(['added']);
-const dialog = ref(null);
+const opened = ref(false);
 const form = reactive(createGameForm());
 const groups = ref([]);
 const source = ref(null);
@@ -50,7 +51,7 @@ async function open(game) {
   source.value = game;
   Object.assign(form, createGameForm({ title: game.title, platform: game.platform, genre: game.genre, publisher: game.publisher, status: 'backlog' }));
   added.value = false; error.value = ''; success.value = ''; groups.value = [];
-  dialog.value.showModal();
+  opened.value = true;
   try {
     const result = await listGroups(userStore.user.id);
     if (current === revision) groups.value = result;
@@ -86,8 +87,7 @@ async function save() {
   } catch (failure) { if (current === revision) error.value = failure.code ? t('addSharedGameModal.theGameCouldntBeSaved') : failure.message || t('addSharedGameModal.theGameCouldntBeSaved'); }
   finally { if (current === revision) saving.value = false; }
 }
-function preventSavingClose(event) { if (saving.value) event.preventDefault(); }
-watch(() => userStore.user?.id, () => { revision++; saving.value = false; dialog.value?.close(); });
+watch(() => userStore.user?.id, () => { revision++; saving.value = false; opened.value = false; });
 onUnmounted(() => { revision++; });
 defineExpose({ open });
 </script>

@@ -8,6 +8,10 @@
           <span class="badge badge-sm sm:badge-lg badge-info badge-outline">{{ existingCount }} {{ $t('importerGameList.existing') }}</span>
           <button type="button" class="btn btn-circle btn-ghost btn-xs ml-auto" :aria-label="$t('importerGameList.importerInformation')" :title="$t('importerGameList.importerInformation')" @click="infoDialog.showModal()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-5 w-5" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path stroke-linecap="round" d="M12 11v6m0-10v.01" /></svg></button>
         </div>
+        <select v-model="scope" class="select select-sm w-full" :aria-label="$t('ux.filterImports')">
+          <option v-for="item in ['all', 'new', 'existing', 'needsChoice', 'selected', 'skipped']" :key="item" :value="item">{{ $t(`ux.${item}`) }} ({{ games.filter(game => matches(game, item)).length }})</option>
+        </select>
+        <p class="text-xs">{{ $t('ux.visible') }}</p>
         <input v-model="filter" type="search" class="input input-sm input-bordered w-full" :placeholder="$t('common.searchGames')" :aria-label="$t('common.searchGamesLabel')" />
         <div class="flex flex-wrap gap-1 sm:gap-2 items-center">
           <div class="flex flex-wrap gap-1">
@@ -28,11 +32,7 @@
               {{ $t('importerGameList.deselectExisting') }}
             </button>
           </div>
-          <div class="ml-auto flex flex-wrap w-full sm:w-auto gap-1 sm:gap-2">
-            <button class="btn btn-xs sm:btn-sm flex-1 sm:flex-none gap-1" :disabled="busy" @click="$emit('refresh')"><Icon icon="mdi:refresh" class="h-4 w-4" />{{ refreshLabel }}</button>
-            <button class="btn btn-xs sm:btn-sm btn-info flex-1 sm:flex-none" :disabled="busy || !ready || !selectedExistingCount" @click="$emit('sync')">{{ $t('importerGameList.sync') }}{{ selectedExistingCount }})</button>
-            <button class="btn btn-xs sm:btn-sm btn-success flex-1 sm:flex-none" :disabled="busy || !ready || !selectedNewCount" @click="$emit('import')">{{ $t('importerGameList.importNew') }}{{ selectedNewCount }})</button>
-          </div>
+
         </div>
         <label v-if="!metadataRequired" class="flex items-center gap-2 text-xs sm:text-sm">
           <input type="checkbox" class="checkbox checkbox-sm" :checked="enrichMetadata" :disabled="busy" @change="$emit('update:enrichMetadata', $event.target.checked)" />
@@ -43,6 +43,21 @@
           <progress class="progress progress-success w-full" :value="total ? done : undefined" :max="total || 100"></progress>
         </div>
       </div>
+    </div>
+
+  <div class="sticky top-16 z-20 flex flex-wrap items-center rounded-box bg-base-200 shadow p-2 gap-1 sm:gap-2">
+    <span v-if="hiddenCount" class="text-xs font-semibold">{{ $t('ux.hidden', [hiddenCount]) }}</span>
+    <button class="btn btn-xs sm:btn-sm flex-1 sm:flex-none gap-1" :disabled="busy" @click="$emit('refresh')"><Icon icon="mdi:refresh" class="h-4 w-4" />{{ refreshLabel }}</button>
+    <button class="btn btn-xs sm:btn-sm btn-info flex-1 sm:flex-none" :disabled="busy || !ready || !selectedExistingCount" @click="$emit('sync')">{{ $t('importerGameList.sync') }}{{ selectedExistingCount }})</button>
+    <button class="btn btn-xs sm:btn-sm btn-success flex-1 sm:flex-none" :disabled="busy || !ready || !selectedNewCount" @click="$emit('import')">{{ $t('importerGameList.importNew') }}{{ selectedNewCount }})</button>
+  </div>
+    <div v-if="outcome && !busy" class="flex flex-wrap gap-2 items-center text-sm" role="status">
+      {{ $t('ux.summary', [outcome.existing ? 0 : outcome.saved, outcome.existing ? outcome.saved : 0, outcome.pending.size]) }}
+      <template v-if="outcome.pending.size">
+        <button class="btn btn-sm" @click="showSkipped">{{ $t('ux.review') }}</button>
+        <button class="btn btn-sm" @click="retrySkipped">{{ $t('ux.retry') }}</button>
+      </template>
+      <RouterLink class="btn btn-sm btn-primary" to="/library">{{ $t('ux.library') }}</RouterLink>
     </div>
 
     <dialog ref="infoDialog" class="modal" :aria-labelledby="`${source}-import-info-title`" @click.self="infoDialog.close()">
@@ -122,6 +137,7 @@ import ImporterMatchChoice from './ImporterMatchChoice.vue';
 
 const props = defineProps({
   source: { type: String, required: true },
+  outcome: Object,
   games: { type: Array, required: true },
   selectedNew: { type: Object, required: true },
   selectedExisting: { type: Object, required: true },
@@ -140,7 +156,31 @@ const props = defineProps({
 const emit = defineEmits(['select', 'import', 'sync', 'refresh', 'update:enrichMetadata', 'resolve', 'poster']);
 const filter = ref('');
 const infoDialog = ref(null);
-const visibleGames = computed(() => props.games.filter(game => game.name.toLowerCase().includes(filter.value.trim().toLowerCase())));
+const scope = ref('all');
+function matches(game, mode) {
+  if (mode === 'selected') return isSelected(game);
+  if (mode === 'needsChoice') return game.blocked;
+  if (mode === 'skipped') return props.outcome?.pending.has(game.key);
+  if (mode === 'existing') return game.exists && !game.blocked;
+  if (mode === 'new') return !game.exists && !game.blocked;
+  return true;
+}
+function showSkipped() {
+  filter.value = '';
+  scope.value = 'skipped';
+}
+function retrySkipped() {
+  showSkipped();
+  for (const game of props.games) {
+    if (game.exists !== props.outcome.existing) continue;
+    selectGame(game, !game.blocked && props.outcome.pending.has(game.key));
+  }
+}
+const visibleGames = computed(() => props.games.filter(game => matches(game, scope.value) && game.name.toLowerCase().includes(filter.value.trim().toLowerCase())));
+const hiddenCount = computed(() => {
+  const visible = new Set(visibleGames.value);
+  return props.games.filter(game => isSelected(game) && !visible.has(game)).length;
+});
 const newCount = computed(() => props.games.filter(game => !game.exists && !game.blocked).length);
 const existingCount = computed(() => props.games.filter(game => game.exists).length);
 const selectedNewCount = computed(() => props.games.filter(game => !game.exists && !game.blocked && isSelected(game)).length);

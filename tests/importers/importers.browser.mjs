@@ -213,10 +213,18 @@ try {
         await expect(page.getByText(/Nisu dodane igre bez potvrđenog podudaranja/)).toBeVisible();
         assert.equal(state.writes.length, 0);
         state.metadataMissing = false;
+        await existingGame.getByRole('checkbox').check();
         state.insertFailed = true;
         await page.getByRole('button', { name: 'Uvezi nove (1)', exact: true }).click();
         await expect(page.getByText(/Testna greška uvoza/)).toBeVisible();
         assert.equal(state.rows.length, 2);
+        await page.getByRole('button', { name: 'Prikaži preskočene' }).click();
+        const scope = page.getByRole('combobox', { name: 'Filtriraj igre za uvoz' });
+        await expect(scope).toHaveValue('skipped');
+        await page.getByRole('button', { name: 'Označi neuspješne' }).click();
+        await expect(newGame.getByRole('checkbox')).toBeChecked();
+        await scope.selectOption('all');
+        await expect(existingGame.getByRole('checkbox')).toBeChecked();
         state.insertFailed = false;
         await page.getByRole('button', { name: 'Uvezi nove (1)', exact: true }).click();
         await expect(page.getByRole('button', { name: 'Uvezi nove (0)', exact: true })).toBeVisible();

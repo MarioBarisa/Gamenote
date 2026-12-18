@@ -60,5 +60,5 @@ export function visibleRecapCover(value) {
 }
 
 export function recapCalendarDate(value) {
-  return new Date(`${value}T00:00:00Z`);
+  return new Date(`${value.slice(0, 10)}T00:00:00Z`);
 }

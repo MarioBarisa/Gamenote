@@ -40,9 +40,8 @@ export const useGamesApi = () => {
   async function getGameSeries(id, options = {}) {
     return request(`/games/${encodeURIComponent(id)}/game-series`, {}, options);
   }
-  async function getGameAchievements(id) {
-    const data = await getGameDetails(id);
-    return { count: data.achievements_count || data.parent_achievements?.length || 0, results: data.parent_achievements || [] };
+  function achievementCount(details) {
+    return details.achievements_count || details.parent_achievements?.length || 0;
   }
   async function getHomeData(key, expiresAt, force, load) {
     if (force) homeCache.delete(key);
@@ -104,6 +103,6 @@ export const useGamesApi = () => {
   const matchGame = (title, year) => request('/games/match', { title: title || '', ...(year ? { year } : {}) });
 
   return { isLoading: computed(() => pending.value > 0), error: computed(() => error.value), searchGames,
-    getGameDetails, getGameScreenshots, getGameAchievements, getPopularGames, getRecentGames,
+    getGameDetails, getGameScreenshots, achievementCount, getPopularGames, getRecentGames,
     getThisYearGames, getGameNews, getMockGameNews, getGameSeries, matchGame };
 };

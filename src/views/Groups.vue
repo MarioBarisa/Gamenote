@@ -1,5 +1,5 @@
 <template>
-  <div v-if="error" role="alert" class="alert alert-error mb-4">{{ error }}</div>
+  <div v-if="error && !showCreateModal" role="alert" class="alert alert-error mb-4">{{ error }} <button class="btn btn-sm" @click="fetchGroups">{{ $t('common.tryAgain') }}</button></div>
   <div class="groups-page">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
       <h1 class="text-2xl sm:text-3xl font-bold">{{ $t('common.groups') }}</h1>
@@ -9,13 +9,14 @@
     </div>
 
     <!-- Create Group Modal -->
-    <div v-if="showCreateModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
-      <div class="card bg-base-200 shadow-2xl w-full max-w-md">
+    <AppModal v-if="showCreateModal" :busy="creating" :label="$t('groups.newGroup')" @close="closeCreateModal">
+      <div class="modal-box p-0 bg-base-200 shadow-2xl w-full max-w-md">
         <div class="card-body space-y-4">
           <div class="flex justify-between items-start">
             <h2 class="text-lg font-bold">{{ $t('groups.newGroup') }}</h2>
-            <button class="btn btn-ghost btn-sm" @click="closeCreateModal">✕</button>
+            <button class="btn btn-ghost btn-sm" :disabled="creating" :aria-label="$t('common.close')" @click="closeCreateModal">✕</button>
           </div>
+          <p v-if="createError" role="alert" class="alert alert-error">{{ createError }}</p>
           <div class="form-control">
             <label class="label"><span class="label-text">{{ $t('common.groupName') }}</span></label>
             <input v-model="newGroupName" class="input input-bordered w-full" :placeholder="$t('groups.eGSoulslikeCollection')" />
@@ -37,11 +38,19 @@
           </div>
         </div>
       </div>
-    </div>
+    </AppModal>
 
     <!-- Groups List -->
     <LoadingCardGrid v-if="loading" :layout="groupLayout" variant="groups" banner :label="$t('common.loadingGroupsLabel')" />
-    <div v-else>
+    <div v-else-if="!error">
+      <div v-if="groups.length" class="flex flex-wrap gap-2 mb-4">
+        <input type="search" class="input flex-1 min-w-40" v-model="query" :placeholder="$t('ux.groupsSearch')" :aria-label="$t('ux.groupsSearch')" />
+        <select class="select w-auto" v-model="order" :aria-label="$t('libraryToolbar.sort')">
+          <option value="name">{{ $t('libraryToolbar.nameAZ') }}</option>
+          <option value="count">{{ $t('ux.byCount') }}</option>
+        </select>
+      </div>
+      <p v-if="groups.length && !groupsWithGames.length" role="status">{{ $t('ux.noResults') }}</p>
       <div v-if="groups.length === 0" class="card bg-base-200 shadow-xl">
         <div class="card-body text-center">
           <p class="text-sm opacity-70">{{ $t('groups.noGroupsYetCreateYour') }}</p>
@@ -57,6 +66,7 @@
 <script>
 import { t } from '../i18n/index.js';
 import LoadingCardGrid from '../components/LoadingCardGrid.vue';
+import AppModal from '../components/AppModal.vue';
 import GroupCard from '../components/GroupCard.vue';
 import { GROUP_LAYOUT } from '../constants/groupLayout.js';
 import { supabase } from '../supabase';
@@ -67,7 +77,7 @@ import { useUserStore } from '../stores/user';
 import { listGroups, createGroup } from '../services/groupsApi';
 
 export default {
-  components: { LoadingCardGrid, GroupCard },
+  components: { AppModal, LoadingCardGrid, GroupCard },
   setup() {
     const groupLayout = GROUP_LAYOUT;
     const router = useRouter();
@@ -102,6 +112,9 @@ export default {
       }
     };
 
+    const query = ref('');
+    const order = ref('name');
+    const createError = ref('');
     const groupsWithGames = computed(() => {
       return groups.value.map(group => {
         const games = groupGamesMap.value[group.id] || [];
@@ -114,26 +127,31 @@ export default {
           gameImages,
           gameCount: games.length
         };
-      });
+      }).filter(group => group.name.toLowerCase().includes(query.value.trim().toLowerCase()))
+        .sort((a, b) => (order.value === 'count' && b.gameCount - a.gameCount) || a.name.localeCompare(b.name));
     });
 
     const createNewGroup = async () => {
-      if (!newGroupName.value.trim() || !userStore.user) return;
+      if (creating.value || !newGroupName.value.trim() || !userStore.user) return;
+      createError.value = '';
       creating.value = true;
       try {
         await createGroup({ user_id: userStore.user.id, name: newGroupName.value.trim(), type: newGroupType.value });
+        query.value = '';
         newGroupName.value = '';
         newGroupType.value = 'collection';
         showCreateModal.value = false;
         await fetchGroups();
       } catch (failure) {
-        error.value = failure.message || t('common.theGroupWasntSaved');
+        createError.value = failure.message || t('common.theGroupWasntSaved');
       } finally {
         creating.value = false;
       }
     };
 
     const closeCreateModal = () => {
+      if (creating.value) return;
+      createError.value = '';
       showCreateModal.value = false;
     };
 
@@ -142,7 +160,7 @@ export default {
     onMounted(fetchGroups);
 
     return {
-      groupLayout,
+      query, order, fetchGroups, createError, groupLayout,
       error, loading,
       creating, 
       groups, 

@@ -1,13 +1,13 @@
 <template>
   <div class="recap flex flex-col min-h-0 min-w-0 bg-base-100" :class="{ 'recap-backward': backward }" @keydown="navigateKeys">
-    <div class="recap-stage relative isolate flex min-h-0 flex-1 flex-col" :class="`sky-${page}`">
+    <div class="recap-stage relative isolate flex min-h-0 flex-1 flex-col" :data-sky="page">
       <RecapSky v-if="page !== 'hero'" />
       <div ref="scroller" class="recap-scroll flex-1 min-h-0 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
         tabindex="0" role="region" :aria-label="heading"
         @touchstart.passive="startSwipe" @touchend.passive="endSwipe" @touchcancel="swipeStart = null">
         <Transition mode="out-in" enter-active-class="recap-slide-active" leave-active-class="recap-slide-active"
           enter-from-class="recap-slide-enter" leave-to-class="recap-slide-leave">
-          <article :key="page" class="recap-page" :class="`page-${page}`">
+          <article :key="page" class="recap-page" :data-page="page">
             <RecapIntro v-if="page === 'hero'" :year="review.year" :preview="review.preview" />
 
             <div v-else class="recap-content px-5 py-5 sm:px-10 sm:py-7">
@@ -194,8 +194,9 @@
     <nav class="recap-controls shrink-0 border-t border-base-300 px-4 py-3 sm:px-6" :aria-label="$t('recap.navigation')">
       <div class="flex items-center gap-3 mb-2">
         <progress class="sr-only" :value="index + 1" :max="pages.length" :aria-label="$t('recap.progress')"></progress>
-        <div class="flex flex-1 gap-1" aria-hidden="true">
-          <span v-for="(chapter, i) in pages" :key="chapter" class="recap-segment" :class="{ filled: i <= index, current: i === index }"></span>
+        <div class="flex flex-1 gap-1">
+          <button type="button" :disabled="!visited.includes(chapter)" :aria-label="$t('ux.chapter', [i + 1])"
+            :aria-current="index === i ? 'step' : undefined" @click="move(i - index)" v-for="(chapter, i) in pages" :key="chapter" class="recap-segment" :class="{ filled: i <= index, current: i === index }"></button>
         </div>
         <span aria-live="polite" class="tabular-nums text-sm">{{ index + 1 }} / {{ pages.length }}<span class="sr-only"> {{ heading }}</span></span>
       </div>
@@ -204,7 +205,10 @@
           <svg aria-hidden="true" viewBox="0 0 16 16" class="size-4" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3 5 8l5 5" /></svg>
           {{ $t('recap.back') }}
         </button>
-        <button class="btn btn-primary btn-sm" type="button" :disabled="index === pages.length - 1" @click="move(1)">
+        <button v-if="!index && resume > 0" class="btn btn-ghost btn-sm h-auto whitespace-normal" @click="move(resume)">{{ $t('ux.resume') }}</button>
+        <button v-else-if="index < pages.length - 1" class="btn btn-ghost btn-sm h-auto whitespace-normal" @click="move(pages.length - 1 - index)">{{ $t('ux.last') }}</button>
+        <button v-if="index === pages.length - 1" class="btn btn-primary btn-sm" @click="move(-index)">{{ $t('ux.again') }}</button>
+        <button v-else class="btn btn-primary btn-sm" type="button" @click="move(1)">
           {{ $t('recap.next') }}
           <svg aria-hidden="true" viewBox="0 0 16 16" class="size-4" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 3 5 5-5 5" /></svg>
         </button>
@@ -216,6 +220,7 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue';
 import { formatLocale, t } from '../i18n/index.js';
+import { useUserStore } from '../stores/user.js';
 import RecapSky from './RecapSky.vue';
 import RecapIntro from './RecapIntro.vue';
 import { recapCalendarDate, recapSurprises, recapYearColors } from '../services/recap.js';
@@ -286,6 +291,16 @@ const pages = computed(() => {
   result.push('collectible');
   return result;
 });
+const visited = ref(['hero']);
+const resume = ref(0);
+const storageKey = ['gamenote.recap', useUserStore().user?.id, props.review.year, Boolean(props.review.preview)].join('.');
+try {
+  const saved = JSON.parse(sessionStorage.getItem(storageKey));
+  if (Array.isArray(saved?.visited)) {
+    visited.value = pages.value.filter(name => name === 'hero' || saved.visited.includes(name));
+    resume.value = pages.value.indexOf(saved.last);
+  }
+} catch { /* Pregled počinje ispočetka. */ }
 const page = computed(() => pages.value[index.value]);
 const heading = computed(() => {
   if (page.value === 'hero') return t('recap.edition', { year: props.review.year });
@@ -323,6 +338,11 @@ async function move(step) {
   if (target < 0 || target >= pages.value.length) return;
   backward.value = step < 0;
   index.value = target;
+  if (!visited.value.includes(page.value)) visited.value.push(page.value);
+  resume.value = target;
+  try {
+    sessionStorage.setItem(storageKey, JSON.stringify({ last: page.value, visited: visited.value }));
+  } catch { /* Pohrana nije dostupna. */ }
   if (scroller.value) scroller.value.scrollTop = 0;
   await nextTick();
   if (document.activeElement?.disabled) scroller.value?.focus({ preventScroll: true });
@@ -388,16 +408,16 @@ defineExpose({ focusPage, navigateKeys });
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-.page-start, .page-taste { --accent: var(--recap-ink-1); }
-.page-months, .page-surprises { --accent: var(--recap-ink-3); }
-.page-game { --accent: #eab043; }
-.sky-start { --recap-sky: #16c6c1; --recap-glow: #ffba52; }
-.sky-numbers { --hill-opacity: .18; --recap-sky: #5588ff; --recap-glow: #38dfed; }
-.sky-months { --recap-sky: #9465ff; --recap-glow: #ff799a; }
-.sky-taste { --recap-sky: #e85aac; --recap-glow: #ff9954; }
-.sky-surprises { --recap-sky: #795bfb; --recap-glow: #43d5d9; }
-.sky-game { --recap-sky: #f5873c; --recap-glow: #ffc43b; }
-.sky-collectible { --recap-sky: #5366ed; --recap-glow: #ed79ce; }
+[data-page="start"], [data-page="taste"] { --accent: var(--recap-ink-1); }
+[data-page="months"], [data-page="surprises"] { --accent: var(--recap-ink-3); }
+[data-page="game"] { --accent: #eab043; }
+[data-sky="start"] { --recap-sky: #16c6c1; --recap-glow: #ffba52; }
+[data-sky="numbers"] { --hill-opacity: .18; --recap-sky: #5588ff; --recap-glow: #38dfed; }
+[data-sky="months"] { --recap-sky: #9465ff; --recap-glow: #ff799a; }
+[data-sky="taste"] { --recap-sky: #e85aac; --recap-glow: #ff9954; }
+[data-sky="surprises"] { --recap-sky: #795bfb; --recap-glow: #43d5d9; }
+[data-sky="game"] { --recap-sky: #f5873c; --recap-glow: #ffc43b; }
+[data-sky="collectible"] { --recap-sky: #5366ed; --recap-glow: #ed79ce; }
 .recap-emblem {
   display: grid;
   place-items: center;
@@ -441,17 +461,20 @@ defineExpose({ focusPage, navigateKeys });
   transform-origin: top;
   opacity: 0;
 }
+.recap-segment:enabled { cursor: pointer; }
+.recap-segment::after { content: ''; position: absolute; inset: -.5rem 0; }
 .recap-segment.current {
   box-shadow: 0 0 .55rem color-mix(in oklab, var(--recap-ink-1) 65%, transparent);
 }
 .recap-segment {
+  position: relative;
   flex: 1;
   height: .35rem;
   background: var(--color-base-300);
   border-radius: 1rem;
-  overflow: hidden;
 }
 .recap-segment::before {
+  border-radius: inherit;
   content: '';
   display: block;
   height: 100%;
@@ -462,10 +485,11 @@ defineExpose({ focusPage, navigateKeys });
 .filled::before { transform: scaleX(1); }
 .recap-content { align-self: center; min-width: 0; }
 @media (width < 640px), (height < 800px) {
-  .page-numbers .recap-content { padding-bottom: min(16vw, 4rem); }
+  [data-page="numbers"] .recap-content { padding-bottom: min(16vw, 4rem); }
 }
 .recap-genre-icon { color: var(--recap-ink-0); }
 .recap-stat {
+  --recap-total-color: var(--recap-ink-0);
   background: linear-gradient(135deg, color-mix(in oklab, var(--recap-total-color) 14%, transparent), transparent), var(--color-base-200);
 }
 .recap-total {
@@ -475,6 +499,8 @@ defineExpose({ focusPage, navigateKeys });
 .recap-silver { --recap-medal: #9fb3cf; }
 .recap-bronze { --recap-medal: #ca824f; }
 .recap-ranking-row {
+  --fill: 0%;
+  --position: 0;
   position: relative;
   isolation: isolate;
   background: color-mix(in oklab, var(--color-base-100) 50%, transparent);
@@ -508,18 +534,18 @@ defineExpose({ focusPage, navigateKeys });
   .recap-controls button:enabled:hover svg { transform: translateX(3px); }
   .recap-controls button.btn-ghost:enabled:hover svg { transform: translateX(-3px); }
   .recap-segment::before { transition: transform .36s ease-out; }
-  .recap-slide-active { transition: opacity .24s ease-out, transform .24s cubic-bezier(.2,.8,.25,1); }
-  .recap-slide-active.recap-slide-leave { transition-duration: .1s; transform: translateY(calc(-1 * var(--recap-slide-offset))) scale(.98); }
-  .page-hero.recap-slide-active { transition-duration: .2s; }
-  .page-hero.recap-slide-leave { transition-duration: .08s; }
+  [class~="recap-slide-active"] { transition: opacity .24s ease-out, transform .24s cubic-bezier(.2,.8,.25,1); }
+  [class~="recap-slide-active"][class~="recap-slide-leave"] { transition-duration: .1s; transform: translateY(calc(-1 * var(--recap-slide-offset))) scale(.98); }
+  [data-page="hero"][class~="recap-slide-active"] { transition-duration: .2s; }
+  [data-page="hero"][class~="recap-slide-leave"] { transition-duration: .08s; }
   .recap-emblem { animation: stamp .54s ease-out; }
   .recap-content > ul > li, .recap-stat, .recap-content > section, .recap-winner {
     animation: lift .55s cubic-bezier(.16,.85,.32,1) backwards;
   }
   .recap-content > ul > li:nth-child(2), .recap-stat:nth-child(2), .recap-content > section + section { animation-delay: .1s; }
-  .page-start .recap-content > ul > li { animation-name: deal; transform-origin: bottom; }
-  .page-start li:nth-child(2) { --angle: 3deg; }
-  .page-surprises .recap-content > ul > li { animation-name: reveal; animation-duration: .66s; }
+  [data-page="start"] .recap-content > ul > li { animation-name: deal; transform-origin: bottom; }
+  [data-page="start"] li:nth-child(2) { --angle: 3deg; }
+  [data-page="surprises"] .recap-content > ul > li { animation-name: reveal; animation-duration: .66s; }
   .recap-blend { animation: blend .62s .1s cubic-bezier(.22,.85,.3,1.22) backwards; }
   .recap-blend:last-child { --from: .8rem; }
   .recap-gold .recap-rank { animation: stamp .48s .43s backwards; }
@@ -547,8 +573,8 @@ defineExpose({ focusPage, navigateKeys });
     background: linear-gradient(110deg, transparent 35%, #fff4, transparent 65%);
     animation: shine 1.02s .44s ease-in-out both;
   }
-  .recap-slide-enter { opacity: 0; transform: translateY(var(--recap-slide-offset)); }
-  .recap-slide-leave { opacity: 0; }
+  [class~="recap-slide-enter"] { opacity: 0; transform: translateY(var(--recap-slide-offset)); }
+  [class~="recap-slide-leave"] { opacity: 0; }
 }
 @keyframes award {
   from { opacity: 0; transform: perspective(45rem) rotateX(10deg) scale(.87); }

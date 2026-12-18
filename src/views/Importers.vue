@@ -161,7 +161,7 @@
   
           <template v-if="!syncLoading && psnGames.length">
   
-            <ImporterGameList
+            <ImporterGameList :outcome="outcome"
               source="psn" :games="psnListGames" :selected-new="selectedMap" :selected-existing="updateMap"
               :extras="gameExtras" :groups="groups" :status-options="statusOptions"
               :busy="syncLoading || importLoading" :refresh-label="$t('importers.refreshFromPsn')"
@@ -251,9 +251,9 @@
                 </svg>
                 <span>{{ $t('importers.anNpssoTokenIsEquivalent') }}</span>
               </div>
-              <input
+              <PasswordField
                 v-model="wizardNpsso"
-                type="password"
+                token
                 class="input input-bordered w-full font-mono"
                 :placeholder="$t('importers.tokenExample')"
                 @keyup.enter="connectPsn"
@@ -500,6 +500,7 @@
 
         <!-- BACKUP (uvoz / izvoz) -->
         <div v-if="activeTab === 'backup'" class="space-y-4" role="tabpanel" :id="fieldId + '-panel-backup'" :aria-labelledby="fieldId + '-tab-backup'">
+          <p v-if="lastExport" class="text-sm">{{ $t('ux.backupDate', [formatSyncedAt(lastExport)]) }}</p>
           <div class="card bg-base-200 shadow">
             <div class="card-body p-4 sm:p-5 space-y-4">
               <div class="flex items-center gap-2">
@@ -542,10 +543,12 @@
           </div>
 
           <!-- Modal za uvoz backupa -->
-          <div v-if="showImportModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-            <div class="card bg-base-200 w-full max-w-md mx-4 shadow-2xl">
-              <div class="card-body p-6">
+          <AppModal v-if="showImportModal" :label="$t('importers.importBackup')" @close="closeImportModal">
+            <div class="modal-box bg-base-200 max-w-md">
+              <div class="space-y-2">
+                <button class="btn btn-ghost btn-circle btn-sm absolute top-2 right-2" :aria-label="$t('common.close')" @click="closeImportModal">✕</button>
                 <h3 class="text-xl font-bold text-warning">{{ $t('importers.importBackup') }}</h3>
+                <p v-if="importFileData" class="font-semibold">{{ $t('ux.contents', [importFileData.games.length, importFileData.groups.length, importFileData.gameGroups.length]) }}</p>
                 <p class="text-sm leading-relaxed mt-2">
                   {{ $t('importers.thisWill') }} <strong>{{ $t('importers.replace') }}</strong> {{ $t('importers.allYourCurrentDataGames') }}
                 </p>
@@ -560,7 +563,7 @@
                 </div>
               </div>
             </div>
-          </div>
+          </AppModal>
         </div>
 
         <!-- Osvježi metadata igara -->
@@ -616,6 +619,7 @@
   </template>
   
   <script>
+import PasswordField from '../components/PasswordField.vue';
 import { formatLocale, t } from '../i18n/index.js';
 import { useId } from 'vue';
 import { handleTabKeys } from '../services/tabNavigation.js';
@@ -646,7 +650,7 @@ import {
 
   
   export default {
-    components: { AppModal, PsnCredit, Icon, SteamImporter, ImporterGameList },
+    components: { PasswordField, AppModal, PsnCredit, Icon, SteamImporter, ImporterGameList },
     setup() {
     const fieldId = useId();
       const userStore = useUserStore();
@@ -683,11 +687,15 @@ import {
       const importTotal = ref(0);
       const importError = ref('');
       const metadataWarning = ref('');
+      const outcome = ref(null);
       const importDoneCount = ref(0);
 const groups = ref([]);
 const statusOptions = GAME_STATUS;
 
 const backupLoading = ref(false);
+const backupKey = 'gamenote.lastExport.' + ownerId;
+const lastExport = ref('');
+try { lastExport.value = localStorage.getItem(backupKey) || ''; } catch { /* Pohrana nije dostupna. */ }
 const importing = ref(false);
 const showImportModal = ref(false);
 const importFileData = ref(null);
@@ -823,6 +831,7 @@ const refreshDoneCount = ref(0);
         isConnected.value = false;
         lastSyncedAt.value = null;
         psnProfileData.value = null;
+        outcome.value = null;
         psnGames.value = [];
         hasSynced.value = false;
         selectedMap.value = {};
@@ -922,6 +931,7 @@ const refreshDoneCount = ref(0);
         importDone.value = 0;
         const toImport = psnGames.value.filter(game => selectedMap.value[game._key] && !game._exists && !game._blocked);
         if (!toImport.length) return;
+        const pending = new Set(toImport.map(game => game._key));
         importLoading.value = true;
         importTotal.value = toImport.length;
         const missingMetadata = [];
@@ -954,6 +964,7 @@ const refreshDoneCount = ref(0);
               importError.value = t('importers.addedTheSaveWasntConfirmed', [importDoneCount.value]);
               return;
             }
+            pending.delete(game._key);
             importDoneCount.value++;
             importDone.value++;
             psnLibraryRows.push({ ...row, id: data[0].id });
@@ -975,6 +986,7 @@ const refreshDoneCount = ref(0);
         } catch (error) {
           importError.value = `Dodano: ${importDoneCount.value}. ${error.message || t('importers.importFailed')}`;
         } finally {
+          outcome.value = { existing: false, saved: importDoneCount.value, pending };
           try { assertOwner(); await markExisting(); }
           catch (error) { if (!disposed) importError.value += ` ${error.message}`; }
           if (missingMetadata.length) metadataWarning.value = t('common.gamesWithoutAConfirmedMatch', [missingMetadata.join(', ')]);
@@ -993,6 +1005,7 @@ const refreshDoneCount = ref(0);
         importDone.value = 0;
         const toUpdate = psnGames.value.filter(game => updateMap.value[game._key] && game._exists);
         if (!toUpdate.length) return;
+        const pending = new Set(toUpdate.map(game => game._key));
         importLoading.value = true;
         importTotal.value = toUpdate.length;
         try {
@@ -1024,6 +1037,7 @@ const refreshDoneCount = ref(0);
               importError.value = t('importers.syncedTheGameChangedOr', [importDoneCount.value]);
               return;
             }
+            pending.delete(game._key);
             importDoneCount.value++;
             importDone.value++;
           }
@@ -1031,6 +1045,7 @@ const refreshDoneCount = ref(0);
         } catch (error) {
           importError.value = `Sinkronizirano: ${importDoneCount.value}. ${error.message || t('importers.updateFailed')}`;
         } finally {
+          outcome.value = { existing: true, saved: importDoneCount.value, pending };
           importLoading.value = false;
           importProgress.value = '';
           importTotal.value = 0;
@@ -1065,6 +1080,8 @@ const refreshDoneCount = ref(0);
         a.download = `gamenote-backup-${new Date().toISOString().split('T')[0]}.json`;
         document.body.appendChild(a);
         a.click();
+        lastExport.value = backup.exportedAt;
+        try { localStorage.setItem(backupKey, lastExport.value); } catch { /* Izvoz radi bez pohrane. */ }
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
         showToast(t('importers.backupDownloaded'));
@@ -1422,7 +1439,7 @@ const refreshDoneCount = ref(0);
         selectedMap, updateMap, gameExtras, groups, statusOptions,
         importLoading, importProgress, importDone, importTotal, importError, metadataWarning, importDoneCount,
         syncPsn, importSelected, updateSelected,
-        backupLoading, importing, showImportModal, importFileData, toast,
+        lastExport, outcome, backupLoading, importing, showImportModal, importFileData, toast,
         exportBackup, importBackup, closeImportModal, confirmImport,
         migrateScanLoading, migrateScanned, migrateScanError, migrateGames, migrateFilter,
         migrateSelectedMap, migrateLoading, migrateProgress, migrateDone, migrateTotal,

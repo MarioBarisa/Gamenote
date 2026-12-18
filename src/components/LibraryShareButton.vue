@@ -39,12 +39,13 @@
         <p class="text-xs opacity-60">{{ $t('libraryShareButton.anyoneWithTheLinkCan') }}</p>
         <code v-if="canShare" class="share-link block bg-base-300 px-3 py-2 rounded text-xs sm:text-sm break-all" :aria-label="$t('libraryShareButton.gamenoteLink')">{{ link }}</code>
         <p v-else-if="scope !== 'none'" class="text-xs opacity-60">{{ $t('libraryShareButton.saveYourSelectionToShow') }}</p>
+        <ShareLinkButton v-if="canShare" :key="link" :link="link" />
         <div class="library-share-actions flex items-center gap-2 border-t border-base-content/10 pt-4">
           <button v-if="canShare" type="button" class="btn btn-sm btn-outline shrink-0" :aria-label="$t('common.copyLink')" :title="$t('common.copyLink')" @click="copy">
             <svg class="size-5 shrink-0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M8 4v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7.242a2 2 0 0 0-.602-1.43L16.083 2.57A2 2 0 0 0 14.685 2H10a2 2 0 0 0-2 2"/><path d="M16 18v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2"/></g></svg>
             <span class="hidden sm:inline">{{ $t('common.copyLink') }}</span>
           </button>
-          <a v-if="canShare" class="btn btn-sm btn-ghost shrink-0" :href="link" target="_blank" rel="noopener" :aria-label="$t('common.openPreview')" :title="$t('common.openPreview')">
+          <a v-if="canShare" class="btn btn-sm btn-outline shrink-0" :href="link" target="_blank" rel="noopener" :aria-label="$t('common.openPreview')" :title="$t('common.openPreview')">
             <svg class="size-5 shrink-0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M10.586 10.586L16.95 7.05l-3.536 6.364m-2.828-2.828L7.05 16.95l6.364-3.536m-2.828-2.828l2.828 2.828"/><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2S2 6.477 2 12s4.477 10 10 10m7-10h-1M6 12H5m7-7v1m0 12v1M7.05 7.05l.707.707m8.486 8.486l.707.707"/></g></svg>
             <span class="hidden sm:inline">{{ $t('common.openPreview') }}</span>
           </a>
@@ -59,6 +60,7 @@
   </Teleport>
 </template>
 <script setup>
+import ShareLinkButton from './ShareLinkButton.vue';
 import { t } from '../i18n/index.js';
 import CollectionNavIcon from './CollectionNavIcon.vue';
 import { computed, ref, useId, watch } from 'vue';

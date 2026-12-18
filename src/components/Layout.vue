@@ -100,11 +100,12 @@
     <main id="main-content" tabindex="-1" :class="isLoggedIn ? 'container mx-auto px-3 sm:px-4 py-4 sm:py-6 grow max-w-[1600px] pb-28 lg:pb-0' : 'grow'">
       <slot />
     </main>
+    <PageActions :key="userStore.user?.id" />
     
     <!-- MOBILNA NAVIGACIJA -->
     <nav
       v-if="isLoggedIn"
-      class="btm-nav lg:hidden z-50 fixed left-0 right-0 bg-base-200/90 backdrop-blur border border-base-300 grid grid-flow-col auto-cols-fr transition-all duration-300 ease-in-out overflow-visible p-2 gap-2 items-center"
+      class="btm-nav lg:hidden z-50 fixed left-0 right-0 bg-base-200/90 backdrop-blur border border-base-300 grid grid-flow-col auto-cols-fr transition-all duration-300 ease-in-out overflow-visible px-2 gap-x-2 max-[360px]:gap-x-1 max-[360px]:px-1 items-center"
       :class="isCompact ? 'mx-3 rounded-4xl shadow-2xl h-14' : 'mx-4 rounded-4xl shadow-2xl h-20'"
       :style="navStyle"
       :aria-label="$t('layout.main')"
@@ -116,7 +117,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
             </svg>
           </div>
-          <span class="mt-1 text-xs leading-tight" v-show="!isCompact">{{ $t('layout.home') }}</span>
+          <span class="mt-1 text-xs max-[360px]:text-[11px] leading-tight whitespace-nowrap" v-show="!isCompact">{{ $t('layout.home') }}</span>
         </div>
       </router-link>
 
@@ -127,7 +128,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 3.75V16.5L12 14.25 7.5 16.5V3.75m9 0H18A2.25 2.25 0 0 1 20.25 6v12A2.25 2.25 0 0 1 18 20.25H6A2.25 2.25 0 0 1 3.75 18V6A2.25 2.25 0 0 1 6 3.75h1.5m9 0h-9" />
             </svg>
           </div>
-          <span class="mt-1 text-xs leading-tight" v-show="!isCompact">{{ $t('common.myGames') }}</span>
+          <span class="mt-1 text-xs max-[360px]:text-[11px] leading-tight whitespace-nowrap" v-show="!isCompact">{{ $t('common.myGames') }}</span>
         </div>
       </router-link>
 
@@ -138,7 +139,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
             </svg>
           </div>
-          <span class="mt-1 text-xs leading-tight" v-show="!isCompact">{{ $t('layout.search') }}</span>
+          <span class="mt-1 text-xs max-[360px]:text-[11px] leading-tight whitespace-nowrap" v-show="!isCompact">{{ $t('layout.search') }}</span>
         </div>
       </router-link>
 
@@ -150,7 +151,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" />
             </svg>
           </div>
-          <span class="mt-1 text-xs leading-tight" v-show="!isCompact">{{ $t('common.stats') }}</span>
+          <span class="mt-1 text-xs max-[360px]:text-[11px] leading-tight whitespace-nowrap" v-show="!isCompact">{{ $t('common.stats') }}</span>
         </div>
       </router-link>
 
@@ -159,7 +160,7 @@
           <div :class="[circleBaseClass, circleSizeClass, isActive('/groups') ? circleActiveClass : circleInactiveClass]" :aria-current="isActive('/groups') ? 'page' : undefined">
             <svg xmlns="http://www.w3.org/2000/svg" :class="iconSizeClass" viewBox="0 0 24 24"><path fill="currentColor" d="M8 16h12V4h-2v6.125q0 .3-.25.45t-.5-.025l-1.225-.725q-.25-.15-.537-.15t-.513.15l-1.225.725q-.275.175-.513.025t-.237-.45V4H8zm0 2q-.825 0-1.412-.587T6 16V4q0-.825.588-1.412T8 2h12q.825 0 1.413.588T22 4v12q0 .825-.587 1.413T20 18zm-4 4q-.825 0-1.412-.587T2 20V7q0-.425.288-.712T3 6t.713.288T4 7v13h13q.425 0 .713.288T18 21t-.288.713T17 22zM8 4v12zm5 6.125q0 .3.238.45t.512-.025l1.225-.725q.225-.15.513-.15t.537.15l1.225.725q.25.175.5.025t.25-.45q0 .3-.25.45t-.5-.025l-1.225-.725q-.25-.15-.537-.15t-.513.15l-1.225.725q-.275.175-.513.025t-.237-.45"/></svg>
           </div>
-          <span class="mt-1 text-xs leading-tight" v-show="!isCompact">{{ $t('common.groups') }}</span>
+          <span class="mt-1 text-xs max-[360px]:text-[11px] leading-tight whitespace-nowrap" v-show="!isCompact">{{ $t('common.groups') }}</span>
         </div>
       </router-link>
     </nav>
@@ -235,6 +236,7 @@
 </template>
 
 <script>
+import PageActions from './PageActions.vue';
 import { t } from '../i18n/index.js';
 import { useDropdown } from '../composables/useDropdown.js';
 import AppModal from './AppModal.vue';
@@ -251,7 +253,7 @@ import bannerLightUrl from '../assets/newAssets/GamenoteBannerLightMode.webp';
 import bannerDarkUrl from '../assets/newAssets/GamenoteBannerDarkMode.webp';
 
 export default {
-  components: { AppModal, CollectionNavIcon, GamenoteLogo, ProfileAvatar, KoFiBadge, LanguageSwitcher },
+  components: { PageActions, AppModal, CollectionNavIcon, GamenoteLogo, ProfileAvatar, KoFiBadge, LanguageSwitcher },
   setup() {
     const userStore = useUserStore();
     const themeStore = useThemeStore();
@@ -321,8 +323,7 @@ export default {
       const bottom = isCompact.value
         ? 'calc(env(safe-area-inset-bottom, 0px) + 0.5rem)'
         : 'calc(env(safe-area-inset-bottom, 0px) + 1rem)';
-      const paddingBottom = 'max(env(safe-area-inset-bottom, 0px), 0px)';
-      return { bottom, paddingBottom };
+      return { bottom };
     });
 
     const onScroll = () => {
@@ -381,6 +382,7 @@ export default {
   font-weight: 500;
 }
 
+.desktop-nav-link[aria-current="page"],
 .desktop-nav-link:hover {
   color: var(--color-primary);
 }

@@ -81,7 +81,8 @@ export function useAuth() {
       }
       userStore.setSession(data.session)
       if (!userStore.pendingMfa) {
-        if (action === 'login') await finishSignIn()
+        const target = router.currentRoute.value.query.redirect
+        if (action === 'login' || (typeof target === 'string' && /^\/api-games\/\d+$/.test(target))) await finishSignIn()
         else await router.push('/')
       }
       return true

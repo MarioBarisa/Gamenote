@@ -21,27 +21,27 @@
   "dependencies": {
     "@iconify/vue": "^5.0.5",
     "@resvg/resvg-js": "^2.6.2",
-    "@supabase/supabase-js": "^2.119.2",
+    "@supabase/supabase-js": "^2.120.1",
     "@tailwindcss/vite": "^4.3.5",
     "@vue/devtools-api": "^8.2.1",
-    "chart.js": "^4.6.2",
+    "chart.js": "^4.6.3",
     "culori": "^4.0.2",
     "hover-tilt": "^1.0.0",
-    "pinia": "^4.1.0",
+    "pinia": "^4.1.1",
     "pinia-plugin-persistedstate": "^4.7.1",
     "psn-api": "^2.18.1",
     "tailwindcss": "^4.3.5",
     "vue": "^3.5.46",
-    "vue-i18n": "^11.4.24",
+    "vue-i18n": "^11.5.2",
     "vue-router": "^5.5.3"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.66.0",
     "@vitejs/plugin-vue": "^6.0.11",
     "daisyui": "^5.8.3",
-    "netlify-cli": "^27.20.1",
-    "sharp": "^0.35.5",
-    "vite": "^8.4.0",
+    "netlify-cli": "^27.30.2",
+    "sharp": "^0.35.6",
+    "vite": "^8.4.4",
     "vite-plugin-vue-devtools": "^8.2.1"
   }
 }

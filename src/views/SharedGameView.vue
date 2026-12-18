@@ -13,6 +13,7 @@
           <div class="text-sm">{{ error }}</div>
         </div>
       </div>
+      <button v-if="error === $t('sharedGameView.couldntFetchGameInformation')" class="btn mt-4 mr-2" @click="loadSharedGame">{{ $t('common.tryAgain') }}</button>
       <router-link to="/" class="btn btn-primary mt-4">{{ $t('common.backToHome') }}</router-link>
     </div>
 
@@ -299,7 +300,9 @@ export default {
     const selectedScreenshotIndex = ref(null);
     const activeInfoTab = ref('info');
 
-    onMounted(async () => {
+    async function loadSharedGame() {
+      error.value = null;
+      isLoadingApi.value = true;
       try {
         const idParam = route.query.id;
         const dataParam = route.query.data;
@@ -357,7 +360,8 @@ export default {
       } finally {
         isLoadingApi.value = false;
       }
-    });
+    }
+    onMounted(loadSharedGame);
 
     const getGenres = () => {
       if (!apiGame.value?.genres) return 'N/A';
@@ -410,7 +414,9 @@ export default {
       if (userStore.isLoggedIn) {
         redirectLoggedUser();
       } else {
-        router.push('/register');
+        const id = sharedData.value?.apiId;
+        const query = /^\d+$/.test(String(id)) ? { redirect: '/api-games/' + id } : {};
+        router.push({ path: '/register', query });
       }
     };
 
@@ -510,7 +516,7 @@ export default {
     return { handleTabKeys, fieldId,
       userStore,
       sharedData,
-      error,
+      loadSharedGame, error,
       apiGame,
       screenshots,
       gameSeries,

@@ -35,8 +35,10 @@
               <span v-else>{{ $t('addGame.search') }}</span>
             </button>
           </div>
+          <p v-if="completedQuery && completedQuery === searchQuery.trim() && !searchLoading && !operationError && !searchResults.length" role="status" class="mt-4">{{ $t('ux.noMatch', [completedQuery]) }}</p>
+
         </div>
-        
+
         <div v-if="searchResults.length > 0" class="search-results mb-6 sm:mb-8">
           <h3 class="text-lg sm:text-xl font-bold mb-3 sm:mb-4">{{ $t('addGame.searchResults') }}</h3>
           <div :class="`grid ${cardConfig.container} ${cardConfig.gap}`">
@@ -98,9 +100,8 @@
     </div>
 
     <!-- API dodaj igru -->
-    <AppModal v-if="showApiGameModal" :label="$t('common.addToGamenote')" :busy="saveLoading" @close="closeApiGameModal">
-      <div class="modal-box max-w-2xl">
-          <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-20" :aria-label="$t('common.close')" :disabled="saveLoading" @click.stop="closeApiGameModal">✕</button>
+    <GameFormDialog :form="apiGameForm" v-slot="{ requestClose }" v-if="showApiGameModal" :label="$t('common.addToGamenote')" :busy="saveLoading" @close="closeApiGameModal">
+          <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-20" :aria-label="$t('common.close')" :disabled="saveLoading" @click.stop="requestClose">✕</button>
         <h3 class="font-bold text-2xl mb-4">{{ $t('common.addToGamenote') }}</h3>
         
         <div v-if="apiGameDetails" class="mb-6">
@@ -119,6 +120,10 @@
           </div>
         </div>
 
+        <div v-for="entry in owned" :key="entry.id" class="alert alert-info mb-3">
+          {{ $t('ux.owned', [entry.platform]) }}
+          <router-link class="link" :to="'/game/' + entry.id">{{ $t('ux.open') }}</router-link>
+        </div>
         <form @submit.prevent="saveApiGame" class="space-y-6">
           <div class="grid grid-cols-2 gap-4">
             <div class="form-control col-span-2 sm:col-span-1">
@@ -136,14 +141,14 @@
               </select>
             </div>
             
-            <div class="form-control min-w-0">
+            <div class="form-control min-w-0 max-[420px]:col-span-2">
               <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-3'">{{ $t('common.playtime') }} <span class="sr-only sm:not-sr-only">{{ $t('common.hoursLabel') }}</span></label>
               <input type="number" v-model="apiGameForm.play_time" class="input input-bordered w-full min-w-0 min-h-11 sm:min-h-10" min="0"  :id="fieldId + '-3'" />
             </div>
             
-            <div class="form-control min-w-0">
+            <div class="form-control min-w-0 max-[420px]:col-span-2">
               <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-4'">{{ $t('common.status') }}</label>
-              <select v-model="apiGameForm.status" class="select select-bordered w-full min-w-0 font-semibold" :class="GAME_STATUS_SELECT_CLASS[apiGameForm.status]" :id="fieldId + '-4'">
+              <select :value="apiGameForm.status" @change="changeGameStatus(apiGameForm, $event.target.value)" class="select select-bordered w-full min-w-0 font-semibold" :class="GAME_STATUS_SELECT_CLASS[apiGameForm.status]" :id="fieldId + '-4'">
                 <option value="" disabled class="bg-base-100 text-base-content font-normal">{{ statusPlaceholder }}</option>
                 <option v-for="s in GAME_STATUS" :key="s.key" :value="s.key" class="bg-base-100 text-base-content font-normal">{{ s.label }}</option>
               </select>
@@ -171,8 +176,8 @@
               </select>
             </div>
 
-            <template v-if="selectedApiProgressMode">
-              <div v-if="selectedApiProgressMode.key.includes('achievements') || selectedApiProgressMode.key.includes('trophies')">
+            <template v-if="activeProgressMode">
+              <div v-if="activeProgressMode.key.includes('achievements') || activeProgressMode.key.includes('trophies')">
                 <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_max-content] gap-2 sm:gap-4">
                   <div class="form-control">
                     <label class="label font-medium text-sm" :for="fieldId + '-8'">
@@ -205,7 +210,7 @@
                   <div class="form-control min-w-0">
                     <label class="label font-medium text-sm" :for="fieldId + '-10'">{{ $t('common.unit') }}</label>
                     <output class="flex min-h-10 items-center text-base-content/70" :id="fieldId + '-10'">
-                      <code class="rounded bg-base-300 px-2 py-1 font-mono text-sm">{{ apiGameForm.progress_unit || selectedApiProgressMode.defaultUnit || '—' }}</code>
+                      <code class="rounded bg-base-300 px-2 py-1 font-mono text-sm">{{ apiGameForm.progress_unit || activeProgressMode.defaultUnit || '—' }}</code>
                     </output>
                   </div>
                   <div class="col-span-3">
@@ -220,7 +225,7 @@
                 </div>
               </div>
 
-              <div v-else-if="selectedApiProgressMode.key === 'pokedex'">
+              <div v-else-if="activeProgressMode.key === 'pokedex'">
                 <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_max-content] gap-2 sm:gap-4">
                   <div class="form-control">
                     <label class="label font-medium text-sm" :for="fieldId + '-11'">
@@ -253,7 +258,7 @@
                   <div class="form-control min-w-0">
                     <label class="label font-medium text-sm" :for="fieldId + '-13'">{{ $t('common.unit') }}</label>
                     <output class="flex min-h-10 items-center text-base-content/70" :id="fieldId + '-13'">
-                      <code class="rounded bg-base-300 px-2 py-1 font-mono text-sm">{{ apiGameForm.progress_unit || selectedApiProgressMode.defaultUnit || '—' }}</code>
+                      <code class="rounded bg-base-300 px-2 py-1 font-mono text-sm">{{ apiGameForm.progress_unit || activeProgressMode.defaultUnit || '—' }}</code>
                     </output>
                   </div>
                   <div class="col-span-3">
@@ -269,35 +274,25 @@
               </div>
 
               <div v-else class="grid grid-cols-2 gap-2 sm:gap-4">
-                <div class="form-control" v-if="selectedApiProgressMode.kind === 'count' || selectedApiProgressMode.kind === 'rank'">
+                <div class="form-control" v-if="activeProgressMode.kind === 'count' || activeProgressMode.kind === 'rank'">
                   <label class="label font-medium text-sm" :for="fieldId + '-14'">{{ $t('common.value') }}</label>
                   <input type="number" v-model.number="apiGameForm.progress_value" class="input input-bordered w-full min-w-0" min="0"  :id="fieldId + '-14'" />
                 </div>
-                <div class="form-control" v-if="selectedApiProgressMode.requiresTotal">
+                <div class="form-control" v-if="activeProgressMode.requiresTotal">
                   <label class="label font-medium text-sm" :for="fieldId + '-15'">{{ $t('common.total') }}</label>
                   <input type="number" v-model.number="apiGameForm.progress_total" class="input input-bordered w-full min-w-0" min="0"  :id="fieldId + '-15'" />
                 </div>
                 <div class="form-control">
                   <label class="label font-medium text-sm" :for="fieldId + '-16'">{{ $t('common.unit') }}</label>
                   <output class="flex min-h-10 items-center text-base-content/70" :id="fieldId + '-16'">
-                    <code class="rounded bg-base-300 px-2 py-1 font-mono text-sm">{{ apiGameForm.progress_unit || selectedApiProgressMode.defaultUnit || '—' }}</code>
+                    <code class="rounded bg-base-300 px-2 py-1 font-mono text-sm">{{ apiGameForm.progress_unit || activeProgressMode.defaultUnit || '—' }}</code>
                   </output>
                 </div>
               </div>
             </template>
           </fieldset>
 
-          <div class="grid grid-cols-2 gap-4">
-            <div class="form-control min-w-0">
-              <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-6'">{{ $t('common.startDate') }}</label>
-              <input type="date" v-model="apiGameForm.start_date" class="input input-bordered w-full min-w-0 px-2 sm:px-3"  :id="fieldId + '-6'" />
-            </div>
-
-            <div class="form-control min-w-0">
-              <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-7'">{{ $t('common.endDate') }}</label>
-              <input type="date" v-model="apiGameForm.end_date" class="input input-bordered w-full min-w-0 px-2 sm:px-3"  :id="fieldId + '-7'" />
-            </div>
-          </div>
+          <PlayDates :id="fieldId" :form="apiGameForm" />
 
 
           <!-- GRUPE / KOLEKCIJE -->
@@ -326,15 +321,15 @@
           <div class="modal-action">
             <button type="submit" class="btn btn-primary" :disabled="saveLoading">
               <span v-if="saveLoading" class="loading loading-spinner"></span>
-              <span v-else>{{ $t('common.addToGamenote') }}</span>
+              <span v-else>{{ owned.length ? $t('ux.another') : $t('common.addToGamenote') }}</span>
             </button>
-            <button type="button" @click="closeApiGameModal" class="btn btn-secondary">
+            <button type="submit" name="another" class="btn btn-ghost btn-sm text-primary" :disabled="saveLoading">{{ $t('ux.more') }}</button>
+            <button type="button" @click="requestClose" class="btn btn-secondary">
               {{ $t('common.cancel') }}
             </button>
           </div>
         </form>
-      </div>
-    </AppModal>
+    </GameFormDialog>
   </div>
 </template>
 
@@ -342,8 +337,10 @@
 import { formatLocale, t } from '../i18n/index.js';
 import { useStatusPlaceholder } from '../composables/useStatusPlaceholder.js';
 import { useId } from 'vue';
-import AppModal from '../components/AppModal.vue';
-import { buildGameUpdate, progressFields } from '../services/gameForm';
+import GameFormDialog from '../components/GameFormDialog.vue';
+import PlayDates from '../components/PlayDates.vue';
+import { notify } from '../services/notice.js';
+import { buildGameUpdate, progressFields, changeGameStatus, resetNewGameDates } from '../services/gameForm';
 import { fetchUserRows } from '../services/libraryData';
 import { invalidateGames } from '../services/libraryCache.js';
 import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
@@ -360,7 +357,7 @@ import PlatformIcon from '../components/PlatformIcon.vue';
 const PAGE_SIZE = 20;
 
 export default {
-  components: { AppModal, PlatformIcon },
+  components: { GameFormDialog, PlayDates, PlatformIcon },
   setup() {
     const statusPlaceholder = useStatusPlaceholder();
     const fieldId = useId();
@@ -382,8 +379,7 @@ export default {
     const searchPage = ref(1);
     const hasMoreResults = ref(false);
     const searchSentinelRef = ref(null);
-    const libraryGameApiIds = ref(new Set());
-    const selectedGame = ref(null);
+    const entriesByApiId = ref(new Map());
     const saveLoading = ref(false);
     const showApiGameModal = ref(false);
     const apiGameDetails = ref(null);
@@ -396,7 +392,7 @@ export default {
       'Nintendo Switch', 'Nintendo Switch 2', 'iOS', 'Android', 'Other'
     ];
     
-    const gameForm = reactive({
+    const emptyGame = () => ({
       title: '',
       platform: '',
       play_time: 0,
@@ -405,6 +401,7 @@ export default {
       rating: 0,
       notes: '',
       start_date: '',
+      autoStart: false,
       end_date: '',
       status: '',
       progress_mode: 'completion_standard',
@@ -413,40 +410,14 @@ export default {
       progress_unit: '%',
       progress_source: '',
       game_api_id: '',
-      image: ''
-    });
-    
-    const apiGameForm = reactive({
-      title: '',
-      platform: '',
-      play_time: 0,
-      genre: '',
-      publisher: '',
-      rating: 0,
-      notes: '',
-      start_date: '',
-      end_date: '',
-      status: '',
-      progress_mode: 'completion_standard',
-      progress_value: null,
-      progress_total: null,
-      progress_unit: '%',
-      progress_source: '',
+      image: '',
       group_ids: []
     });
 
-    const selectedProgressMode = computed(() => PROGRESS_MODE_MAP[gameForm.progress_mode] || null);
-    const selectedApiProgressMode = computed(() => PROGRESS_MODE_MAP[apiGameForm.progress_mode] || null);
+    const apiGameForm = reactive(emptyGame());
+    const activeProgressMode = computed(() => PROGRESS_MODE_MAP[apiGameForm.progress_mode] || null);
 
     // Watch za automatsko postavljanje jedinice iz progress_mode
-    watch(() => gameForm.progress_mode, (newMode) => {
-      const mode = PROGRESS_MODE_MAP[newMode];
-      if (mode && mode.defaultUnit) {
-        gameForm.progress_unit = mode.defaultUnit;
-        gameForm.progress_source = gameForm.platform || mode.badgeSource || '';
-      }
-    });
-
     watch(() => apiGameForm.progress_mode, (newMode) => {
       const mode = PROGRESS_MODE_MAP[newMode];
       if (mode && mode.defaultUnit) {
@@ -455,28 +426,9 @@ export default {
       }
     });
 
-    // Auto-set progress mode based on selected platform
-    watch(() => gameForm.platform, (newPlatform) => {
-      if (!newPlatform) return;
-      const platformLower = newPlatform.toLowerCase();
-      
-      if (platformLower.includes('playstation')) {
-        gameForm.progress_mode = 'trophies_psn';
-      } else if (platformLower.includes('xbox')) {
-        gameForm.progress_mode = 'achievements_xbox';
-      } else if (platformLower.includes('steam') || platformLower === 'pc') {
-        gameForm.progress_mode = 'achievements_steam';
-      } else if (platformLower.includes('nintendo')) {
-        gameForm.progress_mode = 'completion_nintendo';
-      } else if (platformLower.includes('ios')) {
-        gameForm.progress_mode = 'achievements_gamecentre';
-      } else {
-        gameForm.progress_mode = 'completion_standard';
-      }
-    });
-
     watch(() => apiGameForm.platform, (newPlatform) => {
       if (!newPlatform) return;
+      apiGameForm.progress_source = newPlatform;
       const platformLower = newPlatform.toLowerCase();
       
       if (platformLower.includes('playstation')) {
@@ -497,8 +449,15 @@ export default {
     const loadLibraryGameApiIds = async () => {
       if (!userStore.user?.id) return;
       try {
-        const data = await fetchUserRows(supabase, 'games', userStore.user.id, { columns: 'game_api_id' });
-        libraryGameApiIds.value = new Set((data || []).map(g => g.game_api_id).filter(Boolean));
+        const data = await fetchUserRows(supabase, 'games', userStore.user.id, { columns: 'id,game_api_id,platform' });
+        const index = new Map();
+        for (const entry of data || []) {
+          if (!entry.game_api_id) continue;
+          const id = String(entry.game_api_id);
+          if (!index.has(id)) index.set(id, []);
+          index.get(id).push(entry);
+        }
+        entriesByApiId.value = index;
       } catch (error) {
         console.error('Greška pri učitavanju kolekcije:', error);
       }
@@ -506,10 +465,13 @@ export default {
 
     const isGameInLibrary = (game) => {
       if (!game?.id) return false;
-      return libraryGameApiIds.value.has(game.id.toString());
+      return entriesByApiId.value.has(String(game.id));
     };
 
+    const completedQuery = ref('');
+    const owned = computed(() => entriesByApiId.value.get(String(apiGameDetails.value?.id)) || []);
     const clearSearch = () => {
+      completedQuery.value = '';
       searchQuery.value = '';
       searchResults.value = [];
       searchPage.value = 1;
@@ -554,6 +516,7 @@ export default {
       try {
         const data = await gamesApi.searchGames(query, 1, { signal: searchController.signal });
         if (disposed || version !== searchVersion) return;
+        completedQuery.value = query;
         searchResults.value = data.results || [];
         searchPage.value = 1;
         hasMoreResults.value = computeHasMore(data, searchResults.value.length);
@@ -620,53 +583,37 @@ export default {
       const version = ++detailVersion;
       operationError.value = '';
       try {
-      selectedGame.value = game;
-      apiGameForm.group_ids = [];
-      
-      const gameDetails = await gamesApi.getGameDetails(game.id);
-      if (disposed || version !== detailVersion) return;
-      apiGameDetails.value = gameDetails;
-      
-      // Popuni formu s detaljima
-      apiGameForm.title = game.name;
-      apiGameForm.genre = gameDetails?.genres?.map(g => g.name).join(', ') || '';
-      apiGameForm.publisher = gameDetails?.publishers?.map(p => p.name).join(', ') || '';
-      apiGameForm.game_api_id = game.id.toString();
-      apiGameForm.image = game.background_image;
-      
-      // fetchaj achv sa api
-      try {
-        const achievements = await gamesApi.getGameAchievements(game.id);
-        if (achievements && achievements.count > 0) {
-          const firstPlatform = gameDetails?.platforms?.[0]?.platform?.name?.toLowerCase() || '';
-          if (firstPlatform.includes('playstation') || firstPlatform.includes('ps')) {
-            apiGameForm.progress_mode = 'trophies_psn';
-          } else if (firstPlatform.includes('xbox')) {
-            apiGameForm.progress_mode = 'achievements_xbox';
-          } else if (firstPlatform.includes('steam') || firstPlatform.includes('pc')) {
-            apiGameForm.progress_mode = 'achievements_steam';
-          }
-          apiGameForm.progress_total = achievements.count;
-          apiGameForm.progress_value = 0; 
+        const details = await gamesApi.getGameDetails(game.id);
+        if (disposed || version !== detailVersion) return;
+        if (!details) {
+          operationError.value = t('addGame.detailsCouldntBeLoaded');
+          return;
         }
-      } catch (err) {
-        console.warn('Could not fetch achievements:', err);
-      }
 
-      // Load groups
-      await loadApiGameStores();
-      
-      if (disposed || version !== detailVersion) return;
-      showApiGameModal.value = true;
-      
-      setTimeout(() => {
-        const formElement = document.querySelector('.game-form');
-        if (formElement) {
-          formElement.scrollIntoView({ behavior: 'smooth' });
+        const groups = await loadApiGameStores();
+        if (disposed || version !== detailVersion) return;
+
+        // Popuni samo posljednji odabrani unos.
+        const supported = platforms.filter(platform => details.platforms?.some(item => item.platform?.name === platform));
+        apiGameDetails.value = details;
+        apiGameStoresList.value = groups;
+        Object.assign(apiGameForm, emptyGame(), {
+          title: game.name || details.name,
+          platform: supported.length === 1 ? supported[0] : '',
+          genre: details.genres?.map(g => g.name).join(', ') || '',
+          publisher: details.publishers?.map(p => p.name).join(', ') || '',
+          game_api_id: String(game.id),
+          image: game.background_image || details.background_image
+        });
+        const count = gamesApi.achievementCount(details);
+        if (count > 0) {
+          apiGameForm.progress_total = count;
+          apiGameForm.progress_value = 0;
         }
-      }, 100);
+        resetNewGameDates(apiGameForm);
+        showApiGameModal.value = true;
       } catch (failure) {
-        if (version === detailVersion) operationError.value = failure.message || t('addGame.detailsCouldntBeLoaded');
+        if (!disposed && version === detailVersion) operationError.value = failure.message || t('addGame.detailsCouldntBeLoaded');
       }
     };
 
@@ -676,10 +623,10 @@ export default {
           .from('groups')
           .select('id, name')
           .eq('user_id', userStore.user?.id);
-        
-        apiGameStoresList.value = groups || [];
+        return groups || [];
       } catch (error) {
         console.error('Error loading groups:', error);
+        return [];
       }
     };
 
@@ -697,144 +644,17 @@ export default {
       return new Date(date).toLocaleDateString(formatLocale.value);
     };
     
-    const saveGame = async () => {
-      if (saveLoading.value) return;
-      operationError.value = '';
-      const ownerId = userStore.user?.id;
-      if (!gameForm.title || !gameForm.platform) {
-        return;
-      }
-
-      if (!userStore.user) {
-        return;
-      }
-
-      try {
-        saveLoading.value = true;
-        
-        buildGameUpdate(gameForm);
-        let gameData = {
-          user_id: userStore.user.id,
-          title: gameForm.title,
-          platform: gameForm.platform,
-          play_time: gameForm.play_time === '' ? null : Number(gameForm.play_time),
-          genre: gameForm.genre,
-          publisher: gameForm.publisher,
-          rating: gameForm.rating || null,
-          notes: gameForm.notes,
-          start_date: gameForm.start_date || null,
-          end_date: gameForm.end_date || null,
-          status: gameForm.status || null,
-          progress_mode: gameForm.progress_mode || 'completion_standard',
-          progress_value: gameForm.progress_value,
-          progress_total: gameForm.progress_total,
-          progress_unit: gameForm.progress_unit || null,
-          progress_source: gameForm.progress_source || gameForm.platform || null,
-          game_api_id: gameForm.game_api_id || null,
-          image_url: gameForm.image
-        };
-        Object.assign(gameData, progressFields(gameForm), { title: gameForm.title.trim(), currently_playing: gameForm.status === 'playing' });
-        if (selectedGame.value) {
-          try {
-            const gameDetails = await gamesApi.getGameDetails(selectedGame.value.id);
-            
-            gameData = {
-              ...gameData,
-              description: gameDetails.description_raw,
-              metacritic_score: gameDetails.metacritic,
-              esrb_rating: gameDetails.esrb_rating?.name,
-              release_date: gameDetails.released,
-              website_url: gameDetails.website,
-              background_image: gameDetails.background_image,
-              developers: JSON.stringify(gameDetails.developers?.map(d => d.name) || []),
-              genres_list: JSON.stringify(gameDetails.genres?.map(g => g.name) || []),
-              platforms_list: JSON.stringify(gameDetails.platforms?.map(p => p.platform.name) || []),
-              publishers_list: JSON.stringify(gameDetails.publishers?.map(p => p.name) || [])
-            };
-
-            
-            try {
-              const screenshots = await gamesApi.getGameScreenshots(selectedGame.value.id);
-              gameData.screenshot_urls = JSON.stringify(screenshots?.map(s => s.image) || []);
-            } catch (error) {
-              console.warn('Could not fetch screenshots:', error);
-            }
-
-            
-            try {
-              const seriesData = await gamesApi.getGameSeries(selectedGame.value.id);
-              if (seriesData?.results?.length > 0) {
-                const seriesGames = seriesData.results.map(game => ({
-                  id: game.id,
-                  name: game.name,
-                  released: game.released,
-                  background_image: game.background_image
-                }));
-                gameData.series_games = JSON.stringify(seriesGames);
-              }
-            } catch (error) {
-              console.warn('Could not fetch series data:', error);
-            }
-          } catch (error) {
-            console.warn('Could not fetch detailed game data:', error);
-          }
-        }
-
-        if (disposed || userStore.user?.id !== ownerId) return;
-        const { error } = await supabase
-          .from('games')
-          .insert([gameData])
-          .select();
-
-        if (error) {
-          operationError.value = error.message || t('addGame.couldntSaveTheGame');
-          return;
-        }
-
-        invalidateGames(ownerId);
-        // resetiraj popunjavanje
-        selectedGame.value = null;
-        Object.keys(gameForm).forEach(key => {
-          if (Array.isArray(gameForm[key])) gameForm[key] = [];
-          else if (typeof gameForm[key] === 'boolean') {
-            gameForm[key] = false;
-          } else if (typeof gameForm[key] === 'number') {
-            gameForm[key] = 0;
-          } else {
-            gameForm[key] = '';
-          }
-        });
-
-        router.push('/library');
-      } catch (error) {
-        operationError.value = error.message || t('addGame.couldntSaveTheGame');
-      } finally {
-        saveLoading.value = false;
-      }
-    };
-    
     const closeApiGameModal = () => {
       operationError.value = '';
       detailVersion++;
       showApiGameModal.value = false;
       apiGameDetails.value = null;
     
-      Object.keys(apiGameForm).forEach(key => {
-        if (key === 'group_ids') {
-          apiGameForm[key] = [];
-        } else if (typeof apiGameForm[key] === 'boolean') {
-          apiGameForm[key] = false;
-        } else if (typeof apiGameForm[key] === 'number') {
-          apiGameForm[key] = 0;
-        } else {
-          apiGameForm[key] = '';
-        }
-      });
-      
-      router.replace({ path: '/add-game' });
+      Object.assign(apiGameForm, emptyGame());
+      if (route.query.api_id) router.replace({ path: '/add-game' });
     };
 
-    const saveApiGame = async () => {
+    const saveApiGame = async (event) => {
       if (saveLoading.value) return;
       operationError.value = '';
       const ownerId = userStore.user?.id;
@@ -935,32 +755,15 @@ export default {
           }
         }
 
-        if (groupFailed) alert(t('addGame.theGameWasAddedBut'));
+        notify(groupFailed ? t('addGame.theGameWasAddedBut') : t('ux.added'), newGameId, groupFailed);
         closeApiGameModal();
-        router.push('/library');
+        await nextTick();
+        if (event?.submitter?.name === 'another') await loadLibraryGameApiIds();
+        else router.push('/library');
       } catch (error) {
         operationError.value = error.message || t('addGame.couldntSaveTheGame');
       } finally {
         saveLoading.value = false;
-      }
-    };
-    
-    const loadGameFromApiId = async () => {
-      const apiId = route.query.api_id;
-      if (apiId) {
-        try {
-          saveLoading.value = true;
-          const gameDetails = await gamesApi.getGameDetails(apiId);
-          
-          apiGameDetails.value = gameDetails;
-          apiGameForm.title = gameDetails.name;
-          showApiGameModal.value = true;
-        } catch (error) {
-          console.error('Error loading game from API ID:', error);
-          alert(t('addGame.couldntLoadTheGameTry'));
-        } finally {
-          saveLoading.value = false;
-        }
       }
     };
     
@@ -992,7 +795,7 @@ export default {
         setupSentinelObserver();
       }
       loadLibraryGameApiIds();
-      loadGameFromApiId();
+      if (route.query.api_id) selectGameForCollection({ id: route.query.api_id });
     });
 
     onUnmounted(() => {
@@ -1005,22 +808,20 @@ export default {
       }
     });
     
-    return { fieldId,
+    return { fieldId, changeGameStatus,
       operationError, PROGRESS_MODES,
       statusPlaceholder, GAME_STATUS, GAME_STATUS_SELECT_CLASS,
-      selectedProgressMode,
-      selectedApiProgressMode,
+      completedQuery, owned,
+      activeProgressMode,
       searchQuery,
       searchResults,
       searchLoading,
       searchLoadingMore,
       hasMoreResults,
-      selectedGame,
       saveLoading,
       showApiGameModal,
       apiGameDetails,
       platforms,
-      gameForm,
       apiGameForm,
       apiGameStoresList,
       cardSizeStore,
@@ -1036,7 +837,6 @@ export default {
       getMetacriticBadgeColor,
       toggleApiGroupId,
       formatReleaseDate,
-      saveGame,
       closeApiGameModal,
       saveApiGame
     };
