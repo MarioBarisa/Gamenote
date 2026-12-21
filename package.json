@@ -33,13 +33,13 @@
     "tailwindcss": "^4.3.5",
     "vue": "^3.5.46",
     "vue-i18n": "^11.5.2",
-    "vue-router": "^5.5.3"
+    "vue-router": "^5.7.5"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
-    "@vitejs/plugin-vue": "^6.0.11",
+    "@playwright/test": "^1.66.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "daisyui": "^5.8.3",
-    "netlify-cli": "^27.30.2",
+    "netlify-cli": "^27.31.0",
     "sharp": "^0.35.6",
     "vite": "^8.4.4",
     "vite-plugin-vue-devtools": "^8.2.1"
