@@ -85,6 +85,7 @@ import { checkCurrentPassword, recoveryCodes, verifyTotp } from '../services/mfa
 import { useUserStore } from '../stores/user.js';
 import { supabase } from '../supabase.js';
 
+const emit = defineEmits(['activated']);
 const userStore = useUserStore();
 const route = useRoute();
 const factors = computed(() => userStore.user?.factors?.filter(factor =>
@@ -191,11 +192,13 @@ async function activate(event) {
   busy.value = true;
   error.value = '';
   try {
+    const first = !factors.value.length;
     factorId = enrollment.value.id;
     const session = await verifyTotp(factorId, new FormData(event.target).get('totp'));
     enrollment.value = null;
     code.value = '';
     userStore.setSession(session);
+    if (first && !disposed) emit('activated');
     dialog.value = 'codes';
     codes.value = (await recoveryCodes('issue', { factorId })).codes;
     hasCodes.value = true;

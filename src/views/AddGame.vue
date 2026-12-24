@@ -342,6 +342,7 @@ import PlayDates from '../components/PlayDates.vue';
 import { notify } from '../services/notice.js';
 import { buildGameUpdate, progressFields, changeGameStatus, resetNewGameDates } from '../services/gameForm';
 import { fetchUserRows } from '../services/libraryData';
+import { celebrateGames } from '../services/gameMoments.js';
 import { invalidateGames } from '../services/libraryCache.js';
 import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
@@ -755,6 +756,7 @@ export default {
           }
         }
 
+        if (newGameId) celebrateGames(ownerId, [{ game: { ...gameData, id: newGameId } }]);
         notify(groupFailed ? t('addGame.theGameWasAddedBut') : t('ux.added'), newGameId, groupFailed);
         closeApiGameModal();
         await nextTick();

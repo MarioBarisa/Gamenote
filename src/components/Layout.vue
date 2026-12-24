@@ -168,10 +168,10 @@
     <div :class="['sm:mt-8', isLoggedIn ? 'pb-28 lg:pb-0' : '']">
       <footer class="footer sm:footer-horizontal bg-base-200 text-base-content gap-x-8 gap-y-4 px-5 py-4 sm:gap-y-5 sm:px-10 sm:py-6 border-t border-base-300">
         <aside class="gap-2.5 sm:gap-2">
-          <router-link to="/" :aria-label="$t('common.gamenoteHome')">
+          <FooterLogo>
             <img :src="footerBannerUrl" width="3697" height="722" loading="lazy" decoding="async" class="hidden sm:block h-10 w-auto" alt="Gamenote" />
             <img :src="footerBannerUrl" width="3697" height="722" loading="lazy" decoding="async" class="sm:hidden w-3/4 max-w-56 h-auto" alt="Gamenote" />
-          </router-link>
+          </FooterLogo>
           <p class="text-xs sm:text-sm text-base-content/70 max-w-xs">
             {{ $t('layout.yourGamingJournal') }}
             <br />{{ $t('layout.trackRateAndShare') }}
@@ -216,6 +216,7 @@
           <p class="text-[11px] sm:text-xs text-base-content/60">© 2026 Gamenote - <a href="https://barisa.me" target="_blank" rel="noopener noreferrer" class="link link-hover">Mario Bariša</a>{{ $t('layout.allRightsReserved') }}</p>
         </nav>
       </footer>
+      <GameMoments />
     </div>
 
     <AppModal v-if="showLogoutModal" :label="$t('layout.signOut')" @close="closeLogoutModal">
@@ -236,6 +237,8 @@
 </template>
 
 <script>
+import FooterLogo from './FooterLogo.vue';
+import GameMoments from './GameMoments.vue';
 import PageActions from './PageActions.vue';
 import { t } from '../i18n/index.js';
 import { useDropdown } from '../composables/useDropdown.js';
@@ -253,7 +256,7 @@ import bannerLightUrl from '../assets/newAssets/GamenoteBannerLightMode.webp';
 import bannerDarkUrl from '../assets/newAssets/GamenoteBannerDarkMode.webp';
 
 export default {
-  components: { PageActions, AppModal, CollectionNavIcon, GamenoteLogo, ProfileAvatar, KoFiBadge, LanguageSwitcher },
+  components: { FooterLogo, GameMoments, PageActions, AppModal, CollectionNavIcon, GamenoteLogo, ProfileAvatar, KoFiBadge, LanguageSwitcher },
   setup() {
     const userStore = useUserStore();
     const themeStore = useThemeStore();

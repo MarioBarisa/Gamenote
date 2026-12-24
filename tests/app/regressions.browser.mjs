@@ -661,6 +661,11 @@ try {
   );
   findings.push({ fixed: 'cancel-restores-empty-field' });
   await page.evaluate(() => window.auditView().enterEditMode());
+  await page.evaluate(async () => {
+    const { moments } = await import('/src/services/gameMoments.js');
+    window.savedMoments = [];
+    moments.addEventListener('saved', event => window.savedMoments.push(event.detail.changes[0].game.id));
+  });
   for (const result of ['error', 'empty']) {
     gameSaveResult = result;
     writes = [];
@@ -676,6 +681,7 @@ try {
     });
     assert.equal(writes.some(write => write.table === 'game_groups'), false);
   }
+  assert.deepEqual(await page.evaluate(() => window.savedMoments), []);
   gameSaveResult = 'success';
   await page.evaluate(() => window.auditView().cancelEdit());
   writes = [];
@@ -685,6 +691,7 @@ try {
     await v.saveGame();
   });
   assert.equal(writes.filter((w) => w.method === 'DELETE').length, 1);
+  assert.deepEqual(await page.evaluate(() => window.savedMoments), ['a']);
   findings.push({ fixed: 'last-group-removed' });
   await navigate('/game/b');
   await page.waitForFunction(
@@ -1055,6 +1062,27 @@ try {
     await navigate(path);
     await page.waitForLoadState('networkidle');
   }
+  const logo = page.locator('footer aside a').first();
+  const sticker = page.getByText('Lea was here!', { exact: true });
+  await expect(sticker).toHaveCount(0);
+  await logo.click({ clickCount: 4 });
+  await expect(sticker).toHaveCount(0);
+  await logo.click();
+  await expect(sticker).toBeVisible();
+  await expect(page.locator('.ride img')).toHaveJSProperty('naturalWidth', 320);
+  await expect(sticker).toHaveCount(0, { timeout: 5000 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await logo.click({ clickCount: 5 });
+  await expect(sticker).toBeVisible();
+  await expect(page.locator('.ride img')).toBeHidden();
+  await expect(sticker).toHaveCSS('animation-name', 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(async () => {
+    const { celebrateGames } = await import('/src/services/gameMoments.js');
+    celebrateGames(window.auditStore.user.id, [{ game: { status: 'paused' }, previous: { status: 'playing' } }]);
+  });
+  await expect(page.locator('[data-moment="paused"]')).toBeVisible();
+  await expect(page.locator('[data-moment]')).toHaveCount(0);
   const desktopNav = page.getByRole('navigation', { name: 'Glavna navigacija', exact: true });
   await expect(desktopNav).toBeVisible();
   for (const label of ['Moje igre', 'Statistika', 'Grupe']) {

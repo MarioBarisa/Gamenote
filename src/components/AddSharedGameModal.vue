@@ -27,6 +27,7 @@ import PlayDates from './PlayDates.vue';
 import { t } from '../i18n/index.js';
 import { onUnmounted, reactive, ref, watch } from 'vue';
 import { supabase } from '../supabase.js';
+import { celebrateGames } from '../services/gameMoments.js';
 import { invalidateGames } from '../services/libraryCache.js';
 import { useUserStore } from '../stores/user.js';
 import { createGameForm, buildGameUpdate, progressModeForPlatform, changeGameStatus } from '../services/gameForm.js';
@@ -75,6 +76,7 @@ async function save() {
     }
     if (current !== revision || userStore.user?.id !== ownerId) return;
     invalidateGames(ownerId);
+    if (data?.id) celebrateGames(ownerId, [{ game: { ...payload, id: data.id } }]);
     added.value = true;
     emit('added', { id: data.id, source: source.value });
     let failedGroups = false;

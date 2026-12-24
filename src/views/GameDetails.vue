@@ -27,19 +27,19 @@
 
     <div v-else-if="game">
       <!-- 100% Completion Banner -->
-      <div v-if="progressPercent === 100" class="mb-6 completion-celebration">
+      <div v-if="progressPercent === 100" class="mb-6">
         <div class="alert bg-gradient-to-r from-yellow-400 via-amber-500 to-yellow-600 text-black shadow-2xl border-4 border-yellow-300 relative overflow-hidden">
   
-          <div class="absolute inset-0 shimmer"></div>
+
           
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 shrink-0 star-bounce z-10" viewBox="0 0 20 20" fill="currentColor">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 shrink-0 z-10" viewBox="0 0 20 20" fill="currentColor">
             <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
           </svg>
           <div class="flex-1 z-10">
             <h3 class="font-bold text-xl">{{ $t('gameDetails.congratulations100Complete') }}</h3>
             <div class="text-sm font-semibold">{{ $t('gameDetails.youveCompletedAll') }} {{ progressMode?.defaultUnit || 'zadatke' }} {{ $t('gameDetails.inThisGame') }}</div>
           </div>
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 shrink-0 badge-bounce z-10" viewBox="0 0 20 20" fill="currentColor">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 shrink-0 z-10" viewBox="0 0 20 20" fill="currentColor">
             <path fill-rule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
           </svg>
         </div>
@@ -663,6 +663,7 @@ import { createGameForm, buildGameUpdate, progressModeForPlatform, changeGameSta
 import { ref, onMounted, onBeforeUnmount, reactive, computed, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { supabase } from '../supabase';
+import { celebrateGames } from '../services/gameMoments.js';
 import { invalidateGames } from '../services/libraryCache.js';
 import { PROGRESS_MODES, PROGRESS_MODE_MAP } from '../constants/progressModes';
 import { GAME_STATUS, GAME_STATUS_SELECT_CLASS, GAME_STATUS_MAP } from '../constants/gameStatus';
@@ -900,7 +901,9 @@ export default {
         }
         invalidateGames(userId);
         if (gameId !== game.value?.id || userId !== userStore.user?.id) return;
-        game.value = { ...game.value, ...updateData };
+        const previous = game.value;
+        game.value = { ...previous, ...updateData };
+        celebrateGames(userId, [{ game: game.value, previous }]);
         gameSaved = true;
         const currentGroups = await listGameGroups(gameId, userId);
         if (userId !== userStore.user?.id || gameId !== game.value?.id) return;
@@ -1266,63 +1269,3 @@ export default {
   }
 };
 </script>
-
-<style scoped>
-/* 100% Completion Celebration Animations */
-.completion-celebration {
-  animation: slideDown 0.5s ease-out;
-}
-
-@keyframes slideDown {
-  from {
-    opacity: 0;
-    transform: translateY(-20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Bounce animation for stars */
-.star-bounce {
-  animation: bounce 1s ease-in-out infinite;
-}
-
-.badge-bounce {
-  animation: bounce 1s ease-in-out 0.15s infinite;
-}
-
-@keyframes bounce {
-  0%, 100% {
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    transform: translateY(-10px) scale(1.1);
-  }
-}
-
-/* Shimmer effect */
-.shimmer {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.3) 50%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 3s ease-in-out infinite;
-}
-
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .completion-celebration, .star-bounce, .badge-bounce, .shimmer { animation: none; }
-}
-</style>

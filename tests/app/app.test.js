@@ -14,6 +14,7 @@ import { shareLink } from '../../src/services/shareLink.js';
 import { validateBackup } from '../../src/services/backupValidation.js';
 import { getGamerCardStats, PLAYER_TITLES } from '../../src/services/gamerCard.js';
 import { getProfileAchievements } from '../../src/services/profileAchievements.js';
+import { gameAwards, gameMoment, newAchievements } from '../../src/services/gameMoments.js';
 import { cardDisplayPalette, CARD_THEMES, signatureForGenre, cardColorValue, loadCardColor, saveCardColor, loadCardTheme, saveCardTheme } from '../../src/services/cardAppearance.js';
 const require = createRequire(import.meta.url);
 const { appApi } = require('../../netlify/functions/lib/_appApi.js');
@@ -448,4 +449,38 @@ test('dijeljenje kopira poveznicu samo kad je potrebno', async context => {
   device.share = () => Promise.reject(new Error('Unavailable'));
   assert.equal(await shareLink(url), true);
   assert.deepEqual(copied, [url, url]);
+});
+
+test('Game moments distinguish additions, status changes and exact completion', () => {
+  const playing = { status: 'playing' };
+  assert.equal(gameMoment(playing), 'added');
+  for (const status of ['backlog', 'playing', 'paused', 'dropped', 'completed', 'wishlist']) {
+    const game = { status };
+    assert.equal(gameMoment(game, { status: status === 'playing' ? 'paused' : 'playing' }), status);
+    assert.equal(gameMoment({ ...game, rating: 5 }, game), null);
+  }
+  const almost = { status: 'completed', progress_value: 999, progress_total: 1000, achievement_percent: 100 };
+  const full = { ...almost, progress_value: 1000 };
+  assert.equal(gameMoment(almost, playing), 'completed');
+  assert.equal(gameMoment(full, almost), 'perfect');
+  assert.equal(gameMoment(full), 'perfect');
+  assert.equal(gameMoment(full, full), null);
+});
+
+test('Only achievements unlocked by the current action appear', () => {
+  const games = Array.from({ length: 50 }, () => ({ status: 'completed', rating: 5, play_time: 60 }));
+  const ids = items => items.map(item => item.id);
+  assert.deepEqual(ids(newAchievements([], games.slice(0, 1))), ['beginner']);
+  assert.deepEqual(ids(newAchievements(games, games, true)), []);
+  assert.deepEqual(ids(newAchievements(games, games, false, true)), ['platinum', 'totp']);
+  assert.deepEqual(ids(newAchievements(games.slice(0, 49), games, true)), ['collector', 'legend', 'platinum']);
+});
+
+test('Batch awards count each confirmed game once, including rows already cached', () => {
+  const first = { id: 1, play_time: 80 };
+  const second = { id: 2, play_time: 20 };
+  const changes = [{ game: first, previous: { id: 1, play_time: 70 } }, { game: second }];
+  for (const library of [[first], [first, second]]) {
+    assert.deepEqual(gameAwards(library, changes, false).map(item => item.id), ['speed']);
+  }
 });

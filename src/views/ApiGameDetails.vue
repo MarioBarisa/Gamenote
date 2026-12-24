@@ -543,6 +543,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useGamesApi } from '../services/gamesApi';
 import { useUserStore } from '../stores/user';
 import { supabase } from '../supabase';
+import { celebrateGames } from '../services/gameMoments.js';
 import { invalidateGames } from '../services/libraryCache.js';
 import { PROGRESS_MODES, PROGRESS_MODE_MAP } from '../constants/progressModes';
 import { GAME_STATUS, GAME_STATUS_SELECT_CLASS } from '../constants/gameStatus';
@@ -1023,6 +1024,7 @@ export default {
           }
         }
 
+        if (newGameId) celebrateGames(ownerId, [{ game: { ...gameData, id: newGameId } }]);
         notify(groupFailed ? t('apiGameDetails.theGameWasAddedBut') : t('ux.added'), newGameId, groupFailed);
         closeAddModal();
         await nextTick();

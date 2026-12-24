@@ -44,7 +44,7 @@
         <section class="card bg-base-200 profile-security" aria-labelledby="profile-security-title">
           <div class="card-body">
             <h2 id="profile-security-title" class="text-lg sm:text-xl font-semibold mb-4">{{ $t('profile.security') }}</h2>
-            <ProfileMfa />
+            <ProfileMfa @activated="celebrateTotp(games)" />
             <form class="profile-form" method="post" @submit.prevent="updatePassword">
               <div class="form-control">
                 <label for="profile-new-password" class="label mb-1">{{ $t('common.newPassword') }}</label>
@@ -332,6 +332,7 @@ import ProfileMfa from '../components/ProfileMfa.vue';
 import MfaCodeInput from '../components/MfaCodeInput.vue';
 import MfaDialog from '../components/MfaDialog.vue';
 import { verifyTotp } from '../services/mfa.js';
+import { celebrateTotp } from '../services/gameMoments.js';
 import { getProfileAchievements } from '../services/profileAchievements.js';
 import { getGamerCardStats, PLAYER_TITLES, formatCardNumber } from '../services/gamerCard.js';
 import { SIGNATURE_THEMES, GENRE_THEMES, signatureForGenre, cardColorValue, cardColorHex, validCardColor, loadCardColor, saveCardColor, loadCardTheme, saveCardTheme } from '../services/cardAppearance.js';
@@ -804,6 +805,7 @@ export default {
       passwordCode,
       passwordCodeError,
       passwordFactorId,
+      celebrateTotp,
       totpFactors,
       closePasswordVerification,
       verifyPasswordChange,
