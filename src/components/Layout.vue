@@ -216,7 +216,7 @@
           <p class="text-[11px] sm:text-xs text-base-content/60">© 2026 Gamenote - <a href="https://barisa.me" target="_blank" rel="noopener noreferrer" class="link link-hover">Mario Bariša</a>{{ $t('layout.allRightsReserved') }}</p>
         </nav>
       </footer>
-      <GameMoments />
+      <GameMoments v-if="isLoggedIn" />
     </div>
 
     <AppModal v-if="showLogoutModal" :label="$t('layout.signOut')" @close="closeLogoutModal">
@@ -238,7 +238,6 @@
 
 <script>
 import FooterLogo from './FooterLogo.vue';
-import GameMoments from './GameMoments.vue';
 import PageActions from './PageActions.vue';
 import { t } from '../i18n/index.js';
 import { useDropdown } from '../composables/useDropdown.js';
@@ -248,12 +247,14 @@ import CollectionNavIcon from './CollectionNavIcon.vue';
 import KoFiBadge from './KoFiBadge.vue';
 import LanguageSwitcher from './LanguageSwitcher.vue';
 import ProfileAvatar from './ProfileAvatar.vue';
-import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
+import { computed, defineAsyncComponent, ref, watch, onMounted, onUnmounted } from 'vue';
 import { useUserStore } from '../stores/user';
 import { useThemeStore } from '../stores/theme';
 import { useRouter, useRoute } from 'vue-router';
 import bannerLightUrl from '../assets/newAssets/GamenoteBannerLightMode.webp';
 import bannerDarkUrl from '../assets/newAssets/GamenoteBannerDarkMode.webp';
+
+const GameMoments = defineAsyncComponent(() => import('./GameMoments.vue'));
 
 export default {
   components: { FooterLogo, GameMoments, PageActions, AppModal, CollectionNavIcon, GamenoteLogo, ProfileAvatar, KoFiBadge, LanguageSwitcher },
