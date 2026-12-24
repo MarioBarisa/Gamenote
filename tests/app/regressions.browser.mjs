@@ -1072,7 +1072,7 @@ try {
   await navigate('/library');
   const nativeSort = page.getByRole('combobox', { name: 'Sortiranje igara', exact: true });
   await expect(nativeSort).toBeVisible();
-  await expect(nativeSort).toHaveCSS('appearance', 'auto');
+  await expect(nativeSort).toHaveCSS('appearance', 'none');
   await nativeSort.selectOption('title:asc');
   await expect(nativeSort).toHaveValue('title:asc');
   await navigate('/stats');
