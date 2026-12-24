@@ -151,6 +151,8 @@ export async function checkMfa(browser, origin) {
     }), true);
     await modal.getByRole('button', { name: 'Potvrdi i uključi' }).click();
     await expect(modal.getByRole('alert')).toHaveText(/Kod nije točan/);
+    const award = page.locator('.award').filter({ hasText: 'Zaštićen račun' });
+    await expect(award).toHaveCount(0);
     await otp.evaluate(input => {
       const clipboardData = new DataTransfer();
       clipboardData.setData('text/plain', '042 136');
@@ -160,6 +162,8 @@ export async function checkMfa(browser, origin) {
     await modal.getByRole('button', { name: 'Potvrdi i uključi' }).click();
     await expect(modal.getByText(recoveryCode)).toBeVisible();
     await modal.getByRole('button', { name: 'zatvori', exact: true }).click();
+    await expect(award).toBeVisible();
+    await expect(award).toHaveCount(0);
     await expect(page.getByText('Zaštićen račun')).toBeVisible();
     await expect(page.getByText('Dvostruka autentikacija je uključena.')).toHaveClass(/text-success/);
     await page.locator('#profile-new-password').fill('fixture-new-password');
