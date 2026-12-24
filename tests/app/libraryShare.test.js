@@ -89,3 +89,51 @@ test('profilna slika prihvaća web poveznice bez pristupnih podataka', async () 
   assert.equal(normalizeAvatarUrl('http://images.example.test/avatar.jpg'), 'http://images.example.test/avatar.jpg');
   for (const value of ['', 'not-a-url', 'javascript:alert(1)', 'file:///private/avatar.png', 'data:image/png;base64,AAAA', 'https://secret:password@image.test/a.jpg', 'https://image.test/' + 'a'.repeat(2048)]) assert.throws(() => normalizeAvatarUrl(value));
 });
+
+test('Pregled grupe poštuje vlasnika, vidljivost i stranice javne zbirke', async () => {
+  const group = '00000000-0000-4000-8000-0123456789ab';
+  let scope = 'none';
+  const options = { env, group, metadata: true, fetch: async (url, init) => {
+    const { p_section, p_options } = JSON.parse(init.body);
+    if (p_section === 'header') return Response.json({ username: 'player-a', share_scope: scope });
+    assert.equal(p_section, 'groups');
+    const item = { id: group, name: 'Forza', game_count: 3, notes: 'private' };
+    return Response.json({ items: p_options.page === 2 ? [item] : [], total: 49 });
+  } };
+  const get = changes => libraryCard('GET', 'player-a', { ...options, ...changes });
+  assert.equal((await get()).status, 404);
+  scope = 'library';
+  assert.equal((await get({ group: 'bad' })).status, 404);
+  assert.equal((await get({ group: group.replace('ab', 'ff') })).status, 404);
+  assert.equal((await get({ compare: 'other' })).status, 404);
+  assert.deepEqual(JSON.parse((await get()).body), { username: 'player-a', name: 'Forza', count: 3 });
+});
+
+test('Vite vraća metapodatke i PNG odabrane javne grupe', async context => {
+  const { createServer } = await import('vite');
+  const get = globalThis.fetch;
+  const previousEnv = process.env;
+  process.env = { ...previousEnv, ...env };
+  context.after(() => { process.env = previousEnv; });
+  const group = '00000000-0000-4000-8000-0123456789ab';
+  context.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, env.VITE_SUPABASE_URL + '/rest/v1/rpc/get_public_library');
+    const { p_section } = JSON.parse(init.body);
+    if (p_section === 'header') return Response.json({ username: 'player-a', share_scope: 'library' });
+    assert.equal(p_section, 'groups');
+    return Response.json({ items: [{ id: group, name: 'Forza', game_count: 3 }], total: 1 });
+  });
+  const server = await createServer({
+    server: { host: '127.0.0.1', port: 0, hmr: false },
+    optimizeDeps: { noDiscovery: true },
+  });
+  context.after(() => server.close());
+  await server.listen();
+  const url = new URL('/.netlify/functions/library-card?username=player-a&group=' + group, server.resolvedUrls.local[0]);
+  const metadata = await get(url + '&format=metadata');
+  assert.deepEqual(await metadata.json(), { username: 'player-a', name: 'Forza', count: 3 });
+  const png = await get(url);
+  assert.equal(png.status, 200);
+  assert.equal(png.headers.get('content-type'), 'image/png');
+  assert.equal(Buffer.from(await png.arrayBuffer()).toString('ascii', 1, 4), 'PNG');
+});

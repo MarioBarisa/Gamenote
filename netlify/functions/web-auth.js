@@ -46,7 +46,7 @@ function validFields(payload) {
   );
 }
 
-function createHandler(env = process.env, request = fetch, { forwardClientIp = false } = {}) {
+function createHandler(env = process.env, request = fetch, { forwardClientIp = false, localDev = false } = {}) {
   return async (event, clientIp) => {
     if (event.httpMethod !== 'POST') return respond(405, { error: 'invalid_request' }, { allow: 'POST' });
     const body = event.body;
@@ -68,7 +68,10 @@ function createHandler(env = process.env, request = fetch, { forwardClientIp = f
       return failure(400, 'challenge_required');
     }
     const hostnames = (env.TURNSTILE_ALLOWED_HOSTNAMES || '').split(',').map(host => host.trim().toLowerCase()).filter(Boolean);
-    if (!env.TURNSTILE_SECRET_KEY || !hostnames.length) {
+    // Testni par vrijedi samo na localhostu.
+    const local = localDev && !forwardClientIp && /^(localhost|127\.0\.0\.1|\[::1])(:\d+)?$/i.test(event.headers?.host);
+    const secret = local ? '1x0000000000000000000000000000000AA' : env.TURNSTILE_SECRET_KEY;
+    if (!secret || (!local && !hostnames.length)) {
       return failure(503, 'challenge_unavailable');
     }
     const authKey = forwardClientIp ? env.SUPABASE_WEB_AUTH_SECRET_KEY?.trim() : env.VITE_SUPABASE_ANON_KEY;
@@ -82,7 +85,7 @@ function createHandler(env = process.env, request = fetch, { forwardClientIp = f
       const response = await request(SITEVERIFY, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ secret: env.TURNSTILE_SECRET_KEY, response: token }),
+        body: JSON.stringify({ secret, response: token }),
         redirect: 'error',
         signal: AbortSignal.timeout(5000),
       });
@@ -100,8 +103,9 @@ function createHandler(env = process.env, request = fetch, { forwardClientIp = f
       return failure(400, 'challenge_failed');
     }
     if (verification?.success !== true) return failure(503, 'challenge_unavailable');
-    if (verification.action !== action || typeof verification.hostname !== 'string' ||
-        !hostnames.includes(verification.hostname.toLowerCase())) {
+    // Testni token nema stvarnu akciju i domenu.
+    if (!local && (verification.action !== action || typeof verification.hostname !== 'string' ||
+        !hostnames.includes(verification.hostname.toLowerCase()))) {
       return failure(403, 'challenge_failed');
     }
 
@@ -139,5 +143,6 @@ function createHandler(env = process.env, request = fetch, { forwardClientIp = f
 
 exports.MAX_BODY_BYTES = MAX_BODY_BYTES;
 exports.createHandler = createHandler;
-const handle = createHandler(process.env, fetch, { forwardClientIp: process.env.NETLIFY_DEV !== 'true' });
+const localDev = process.env.NETLIFY_DEV === 'true';
+const handle = createHandler(process.env, fetch, { forwardClientIp: !localDev, localDev });
 exports.handler = event => handle(event, event.headers?.['x-nf-client-connection-ip']);

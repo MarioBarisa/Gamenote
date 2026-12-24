@@ -43,14 +43,16 @@ export function updateMetadata(route) {
   const metadata = pageMetadata(route.path, route.query);
   if (route.publicLibrary) {
     metadata.title = `Gamenote · ${route.publicLibrary.name}`;
-    metadata.description = t('seo.sharedLibraryDescription', [route.publicLibrary.username]);
-  }
-  template.innerHTML = metadataHtml(metadata);
-  if (route.publicLibrary) {
-    for (const tag of template.content.querySelectorAll('[property="og:image"], [name="twitter:image"]')) {
-      tag.setAttribute('content', `${siteUrl}/.netlify/functions/library-card?username=${encodeURIComponent(route.publicLibrary.username)}`);
+    const { username, group } = route.publicLibrary;
+    metadata.description = t(group ? 'seo.sharedGroupDescription' : 'seo.sharedLibraryDescription', [username]);
+    metadata.image = `${siteUrl}/.netlify/functions/library-card?username=${encodeURIComponent(username)}`;
+    if (group) {
+      metadata.canonical = `${siteUrl}/${username}?tab=groups&group=${encodeURIComponent(group.id)}`;
+      metadata.image += `&group=${encodeURIComponent(group.id)}`;
+      metadata.title = `Gamenote · ${group.name}`;
     }
   }
+  template.innerHTML = metadataHtml(metadata);
   for (const tag of template.content.children) {
     const attribute = tag.hasAttribute('name') ? 'name' : tag.hasAttribute('property') ? 'property' : 'rel';
     const selector = tag.tagName === 'TITLE' ? 'title' : `${tag.tagName.toLowerCase()}[${attribute}="${tag.getAttribute(attribute)}"]`;

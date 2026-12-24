@@ -5,8 +5,18 @@ import { parse, formatHex } from 'culori';
 import GamerCard from '../src/components/GamerCard.vue';
 import ComparisonSocialCard from '../src/components/ComparisonSocialCard.vue';
 
-export async function renderComparisonCard(left, right) {
-  const app = createSSRApp({ render: () => h(ComparisonSocialCard, { left, right }) });
+import GroupSocialCard from '../src/components/GroupSocialCard.vue';
+
+export function renderGroupCard(username, name, count) {
+  return renderSocialCard(GroupSocialCard, { username, name, count });
+}
+
+export function renderComparisonCard(left, right) {
+  return renderSocialCard(ComparisonSocialCard, { left, right });
+}
+
+async function renderSocialCard(component, props) {
+  const app = createSSRApp({ render: () => h(component, props) });
   app.use(createAppI18n());
   const html = await renderToString(app);
   const svg = html.match(/<svg\b[\s\S]*<\/svg>/)?.[0];

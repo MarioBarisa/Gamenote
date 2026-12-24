@@ -7,31 +7,25 @@
     </div>
     <div v-else-if="!group" class="text-sm opacity-70">{{ $t('groupDetails.groupNotFound') }}</div>
     <div v-else>
-      <div class="card bg-base-200 shadow-xl mb-6 overflow-hidden">
-        <figure v-if="gameImages.length > 0" class="relative h-48 overflow-hidden">
-          <div class="flex w-full h-full">
-            <div 
-              v-for="(img, idx) in gameImages.slice(0, 4)" 
-              :key="idx"
-              class="flex-1 bg-cover bg-center"
-              :style="{ backgroundImage: `url(${img})` }"
-            ></div>
+      <div class="card isolate bg-base-200 shadow-xl mb-6 overflow-hidden lg:flex-row lg:items-center">
+        <template v-if="posters.length">
+          <img :src="posters[0].backdrop" alt="" class="absolute inset-0 -z-20 size-full object-cover blur-md opacity-40" />
+          <div class="absolute inset-0 -z-10 bg-linear-to-t lg:bg-linear-to-r from-base-200 from-25% via-base-200/85 to-transparent"></div>
+          <div class="poster-shelf flex items-center overflow-x-auto lg:order-last lg:w-1/2 shrink-0" :class="{ fan: posters.length <= 3 }">
+            <img v-for="(poster, index) in posters" :key="poster.id" :src="poster.src" :alt="poster.title" :title="poster.title"
+              :style="{ '--offset': index - (posters.length - 1) / 2 }" loading="lazy"
+              class="shrink-0 rounded-xl object-cover shadow-xl ring-1 ring-white/20" />
           </div>
-          <div class="absolute inset-0 bg-gradient-to-t from-base-200 via-base-200/50 to-transparent"></div>
-          <div class="absolute bottom-4 left-4 right-4">
-            <h1 class="text-3xl font-bold text-white drop-shadow-lg">{{ group.name }}</h1>
-          </div>
-        </figure>
-        
-        <div class="card-body">
-          <div class="flex items-center gap-2 mb-2">
-            <h1 v-if="gameImages.length === 0" class="text-2xl sm:text-3xl font-bold">{{ group.name }}</h1>
+        </template>
+        <div class="card-body min-w-0 gap-3 p-5 sm:p-7">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight wrap-anywhere">{{ group.name }}</h1>
             <button class="btn btn-sm btn-ghost" @click="openRenameModal" :title="$t('groupDetails.renameGroup')">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
               </svg>
             </button>
-            <button class="btn btn-sm btn-error" @click="confirmDelete">
+            <button class="btn btn-sm btn-ghost text-error" :title="$t('common.delete')" @click="confirmDelete">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
               </svg>
@@ -39,11 +33,11 @@
           </div>
 
           <div class="flex items-center gap-3 flex-wrap">
-            <span class="badge badge-outline">{{ group.type }}</span>
-            <span class="text-sm opacity-70">{{ groupGames.length }} {{ $t('common.groupGameCountUnit') }}</span>
+            <span v-if="group.type" class="badge badge-outline">{{ group.type }}</span>
+            <span class="text-sm opacity-70">{{ groupGameCount(groupGames.length) }}</span>
           </div>
 
-          <div class="mt-4 flex items-center gap-3 flex-wrap">
+          <div class="flex items-center gap-3 flex-wrap">
             <label class="label">{{ $t('groupDetails.groupRating') }}</label>
             <div class="rating rating-sm">
               <input type="radio" name="group-rating" class="mask mask-star-2 bg-orange-400" value="1" v-model="groupRating" @change="saveRating" :disabled="savingRating"  :aria-label="$t('common.value1OutOf5')" />
@@ -53,35 +47,36 @@
               <input type="radio" name="group-rating" class="mask mask-star-2 bg-orange-400" value="5" v-model="groupRating" @change="saveRating" :disabled="savingRating"  :aria-label="$t('common.value5OutOf5')" />
             </div>
             <span v-if="savingRating" class="loading loading-spinner loading-xs"></span>
-            <span class="text-sm opacity-70">{{ $t('groupDetails.totalPlaytime') }}</span>
-            <span class="badge badge-ghost gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              {{ totalHours }}h
-            </span>
-            <span class="text-sm opacity-70">{{ $t('groupDetails.averageRating') }}</span>
-            <span class="badge badge-ghost gap-1.5">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-orange-400" fill="currentColor" viewBox="0 0 20 20">
-                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-              </svg>
-              {{ avgRatingText }}
-            </span>
+          </div>
+          <div class="flex flex-wrap gap-x-4 gap-y-1">
+            <div class="flex items-center gap-1">
+              <span class="text-sm opacity-70">{{ $t('groupDetails.totalPlaytime') }}</span>
+              <span class="badge badge-ghost gap-1.5">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                {{ stats.hours }}h
+              </span>
+            </div>
+            <div class="flex items-center gap-1">
+              <span class="text-sm opacity-70">{{ $t('groupDetails.averageRating') }}</span>
+              <span class="badge badge-ghost gap-1.5">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-orange-400" fill="currentColor" viewBox="0 0 20 20">
+                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                </svg>
+                {{ stats.average }}
+              </span>
+            </div>
           </div>
 
-          <div class="mt-4 flex gap-2">
+          <div class="group-actions mt-1 flex flex-wrap items-center gap-2">
             <button class="btn btn-primary" @click="showAddModal = true">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
               </svg>
               {{ $t('groupDetails.addGames') }}
             </button>
-            <button class="btn" :class="selectMode ? 'btn-primary' : 'btn-ghost'" @click="toggleSelectMode">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              {{ selectMode ? $t('groupDetails.done') : $t('common.choose') }}
-            </button>
+            <GroupShareButton :group="group" />
           </div>
         </div>
       </div>
@@ -90,19 +85,50 @@
         <div class="modal-box max-w-lg">
           <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-20" :aria-label="$t('common.close')" :disabled="adding" @click.stop="closeAddModal">✕</button>
           <h3 class="font-bold text-lg">{{ $t('groupDetails.addGamesToGroup') }}</h3>
-          <input v-model="addSearch" type="text" :placeholder="$t('common.searchGames')" class="input input-bordered w-full mt-3"  :aria-label="$t('common.searchGames')" />
-          <ul v-if="filteredAvailable.length" class="mt-3 max-h-72 overflow-y-auto space-y-1">
+          <input v-model="addSearch" type="search" autofocus :disabled="adding" :placeholder="$t('groupDetails.findGame')" class="input w-full mt-3" :aria-label="$t('groupDetails.findGame')" @keydown.enter.prevent="selectOnlyResult" />
+          <fieldset class="flex flex-wrap gap-2 mt-3" :disabled="adding">
+            <div class="relative flex-1 min-w-32">
+              <svg class="absolute left-2 top-2 z-10 size-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 4h18v13H3z M12 17v4 M7 21h10" /></svg>
+              <select v-model="platform" class="select select-sm w-full pl-8" :aria-label="$t('common.platform')">
+                <option value="">{{ $t('common.platform') }}</option>
+                <option v-for="name in platforms" :key="name">{{ name }}</option>
+              </select>
+            </div>
+            <div class="relative flex-1 min-w-32">
+              <svg class="absolute left-2 top-2 z-10 size-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 3v18 M4 4c6-4 10 4 16 0v10c-6 4-10-4-16 0" /></svg>
+              <select v-model="status" class="select select-sm w-full pl-8" :class="GAME_STATUS_SELECT_CLASS[status]" :aria-label="$t('common.status')">
+                <option value="" class="text-base-content">{{ $t('common.status') }}</option>
+                <option v-for="item in GAME_STATUS" :key="item.key" :value="item.key" :class="GAME_STATUS_SELECT_CLASS[item.key]">{{ item.label }}</option>
+              </select>
+            </div>
+            <div class="join">
+              <button v-for="sort in sorts" :key="sort.field" type="button" class="btn btn-sm join-item"
+                :class="{ 'btn-primary': sortField === sort.field }" :aria-pressed="sortField === sort.field"
+                :aria-label="$t(sort.label)" :title="$t(sort.label)" @click="sortBy(sort.field)">
+                <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path :d="sort.path" /></svg>
+                <span v-if="sortField === sort.field">{{ ascending ? '↑' : '↓' }}</span>
+              </button>
+            </div>
+          </fieldset>
+          <label v-if="filteredAvailable.length" class="flex items-center gap-3 p-2 mt-2 text-sm font-medium cursor-pointer">
+            <input type="checkbox" class="checkbox checkbox-primary checkbox-sm" :disabled="adding"
+              :checked="selectedMatches === filteredAvailable.length" v-bind="{ indeterminate: selectedMatches > 0 && selectedMatches < filteredAvailable.length }"
+              @change="selectMatches($event.target.checked)" />
+            {{ $t('groupDetails.selectMatches', [filteredAvailable.length]) }}
+          </label>
+          <ul v-if="filteredAvailable.length" :key="JSON.stringify([addSearch, platform, status, sortField, ascending])" class="max-h-72 overflow-y-auto space-y-1">
             <li v-for="game in filteredAvailable" :key="game.id">
               <label class="flex items-center gap-3 p-2 rounded-lg hover:bg-base-200 cursor-pointer" :class="{ 'bg-base-200': isAddSelected(game.id) }">
-                <input type="checkbox" class="checkbox checkbox-primary checkbox-sm shrink-0" :checked="isAddSelected(game.id)" @change="toggleAddSelect(game.id)" />
+                <input type="checkbox" class="checkbox checkbox-primary checkbox-sm shrink-0" :disabled="adding" :checked="isAddSelected(game.id)" @change="toggleAddSelect(game.id)" />
                 <span class="flex-1 min-w-0">
                   <span class="block truncate font-semibold text-sm">{{ game.title }}</span>
-                  <span class="block text-xs opacity-60">{{ game.platform }}</span>
+                  <span class="block text-xs opacity-60">{{ [game.platform, GAME_STATUS_MAP[game.status]?.label].filter(Boolean).join(' · ') }}</span>
                 </span>
               </label>
             </li>
           </ul>
-          <p v-else class="text-sm opacity-70 mt-3">{{ $t('groupDetails.noGamesAvailable') }}</p>
+          <p v-else class="text-sm opacity-70 mt-3">{{ $t(availableGames.length ? 'ux.noResults' : 'groupDetails.noGamesAvailable') }}</p>
+          <p v-if="addError" role="alert" class="alert alert-error mt-2">{{ addError }}</p>
           <div class="modal-action">
             <button class="btn" @click="closeAddModal" :disabled="adding">{{ $t('common.cancel') }}</button>
             <button class="btn btn-primary" @click="confirmAddGames" :disabled="addSelectedIds.size === 0 || adding">
@@ -116,7 +142,15 @@
         </form>
       </AppModal>
 
-      <h2 class="text-xl font-semibold mb-4">{{ $t('groupDetails.gamesInGroup') }}</h2>
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <h2 class="text-xl font-semibold">{{ $t('groupDetails.gamesInGroup') }}</h2>
+        <button v-if="groupGames.length && !selectMode" type="button" class="btn btn-sm btn-circle btn-ghost"
+          :aria-label="$t('groupDetails.removeGamesFromGroup')" :title="$t('groupDetails.removeGamesFromGroup')" @click="toggleSelectMode">
+          <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" /><path d="M7 12h10" />
+          </svg>
+        </button>
+      </div>
       <div v-if="selectMode" class="flex items-center justify-between gap-2 mb-4 p-3 card bg-base-200 shadow">
         <span class="text-sm font-semibold">{{ $t('groupDetails.selected') }} {{ selectedGameIds.size }}</span>
         <div class="flex gap-2">
@@ -205,6 +239,7 @@
 </template>
 
 <script>
+import { GAME_STATUS, GAME_STATUS_MAP, GAME_STATUS_SELECT_CLASS, statusFromLegacy } from '../constants/gameStatus.js';
 import { t } from '../i18n/index.js';
 import AppModal from '../components/AppModal.vue';
 import { usePageTitle } from '../composables/usePageTitle';
@@ -214,12 +249,14 @@ import { useRoute, useRouter } from 'vue-router';
 import { useUserStore } from '../stores/user';
 import { useCardSizeStore } from '../stores/cardSize';
 import { supabase } from '../supabase';
+import { groupGameCount, groupStats } from '../services/groupPresentation.js';
+import GroupShareButton from '../components/GroupShareButton.vue';
 import GameCard from '../components/GameCard.vue';
 import LoadingCardGrid from '../components/LoadingCardGrid.vue';
-import { getGroup, listGroupGames, updateGroup, removeGameFromGroup, addGameToGroup, deleteGroup } from '../services/groupsApi';
+import { getGroup, listGroupGames, updateGroup, removeGameFromGroup, addGamesToGroup, deleteGroup } from '../services/groupsApi';
 
 export default {
-  components: { AppModal, GameCard, LoadingCardGrid },
+  components: { AppModal, GroupShareButton, GameCard, LoadingCardGrid },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -238,7 +275,25 @@ export default {
     const showRenameModal = ref(false);
     const renameInput = ref('');
     const addSelectedIds = ref(new Set());
+    const platform = ref('');
+    const status = ref('');
+    const sortField = ref('');
+    const ascending = ref(false);
+    const platforms = computed(() => [...new Set(availableGames.value.map(game => game.platform).filter(Boolean))].sort());
+    const sorts = [
+      { field: 'play_time', label: 'common.playtime', path: 'M12 7v5l3 2 M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0' },
+      { field: 'rating', label: 'common.rating', path: 'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z' },
+      { field: 'created_at', label: 'groupDetails.dateAdded', path: 'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4' }
+    ];
+    function sortBy(field) {
+      if (sortField.value !== field) {
+        sortField.value = field;
+        ascending.value = false;
+      } else if (!ascending.value) ascending.value = true;
+      else sortField.value = '';
+    }
     const addSearch = ref('');
+    const addError = ref('');
     const showDeleteModal = ref(false);
     const selectMode = ref(false);
     const selectedGameIds = ref(new Set());
@@ -249,10 +304,13 @@ export default {
       groupGames.value.filter(gg => gg.games && selectedGameIds.value.has(gg.games.id))
     );
 
-    const gameImages = computed(() => {
-      return groupGames.value
-        .map(gg => gg.games?.background_image || gg.games?.image_url)
-        .filter(img => img);
+    const posters = computed(() => {
+      const images = [];
+      for (const { games } of groupGames.value) {
+        if (!games) continue;
+        images.push({ id: games.id, title: games.title, backdrop: games.background_image || games.image_url || '/game-placeholder.svg', src: games.image_url || games.background_image || '/game-placeholder.svg' });
+      }
+      return images;
     });
 
     const availableGames = computed(() => {
@@ -261,22 +319,39 @@ export default {
     });
 
     const filteredAvailable = computed(() => {
-      const q = addSearch.value.trim().toLowerCase();
-      if (!q) return availableGames.value;
-      return availableGames.value.filter(game => (game.title || '').toLowerCase().includes(q));
+      const query = addSearch.value.trim().toLowerCase();
+      const terms = query.split(/\s+/);
+      const matches = availableGames.value.filter(game => {
+        if (platform.value && game.platform !== platform.value) return false;
+        if (status.value && game.status !== status.value) return false;
+        const text = `${game.title || ''} ${game.platform || ''}`.toLowerCase();
+        return terms.every(term => text.includes(term));
+      });
+      const field = sortField.value;
+      if (!field) return matches;
+      return matches.sort((a, b) => {
+        if (a[field] == null || b[field] == null) return Number(a[field] == null) - Number(b[field] == null);
+        const delta = field === 'created_at' ? Date.parse(a[field]) - Date.parse(b[field]) : a[field] - b[field];
+        return ascending.value ? delta : -delta;
+      });
     });
 
-    const totalHours = computed(() =>
-      groupGames.value.reduce((sum, gg) => sum + (Number(gg.games?.play_time) || 0), 0)
-    );
+    const selectedMatches = computed(() => filteredAvailable.value.filter(game => addSelectedIds.value.has(game.id)).length);
 
-    const avgRatingText = computed(() => {
-      const rated = groupGames.value
-        .map(gg => Number(gg.games?.rating) || 0)
-        .filter(r => r > 0);
-      if (!rated.length) return '–';
-      return (rated.reduce((a, b) => a + b, 0) / rated.length).toFixed(1);
-    });
+    function selectMatches(checked) {
+      for (const game of filteredAvailable.value) {
+        if (checked) addSelectedIds.value.add(game.id);
+        else addSelectedIds.value.delete(game.id);
+      }
+    }
+
+    function selectOnlyResult(event) {
+      if (event.isComposing || filteredAvailable.value.length !== 1) return;
+      addSelectedIds.value.add(filteredAvailable.value[0].id);
+      addSearch.value = '';
+    }
+
+    const stats = computed(() => groupStats(groupGames.value.map(entry => entry.games)));
 
     const error = ref('');
     let loadVersion = 0;
@@ -287,24 +362,25 @@ export default {
       group.value = null;
       groupGames.value = [];
       showRenameModal.value = false;
-      showAddModal.value = false;
+      closeAddModal();
       showDeleteModal.value = false;
       showBulkDeleteModal.value = false;
       selectedGameIds.value.clear();
-      addSelectedIds.value.clear();
       error.value = '';
       loading.value = true;
       try {
         if (!userId) return;
         const [item, links, games] = await Promise.all([
           getGroup(groupId, userId), listGroupGames(groupId, userId),
-          fetchUserRows(supabase, 'games', userId, { order: 'title' })
+          fetchUserRows(supabase, 'games', userId, { columns: 'id,title,platform,status,currently_playing,end_date,play_time,rating,created_at', order: 'title' })
         ]);
         if (version !== loadVersion || userId !== userStore.user?.id) return;
         group.value = item;
         groupRating.value = item?.rating || 0;
         groupGames.value = links;
-        allUserGames.value = games;
+        allUserGames.value = games.map(game =>
+          game.status ? game : { ...game, status: statusFromLegacy(game) }
+        );
       } catch (failure) {
         if (version === loadVersion) error.value = failure.message || t('groupDetails.couldntLoadTheGroup');
       } finally {
@@ -357,23 +433,25 @@ export default {
       showAddModal.value = false;
       addSelectedIds.value.clear();
       addSearch.value = '';
+      platform.value = status.value = sortField.value = '';
+      ascending.value = false;
+      addError.value = '';
     };
 
     const confirmAddGames = async () => {
-      if (!userStore.user || !group.value || addSelectedIds.value.size === 0) return;
+      if (adding.value || !userStore.user || !group.value || addSelectedIds.value.size === 0) return;
+      const version = loadVersion;
+      const userId = userStore.user.id;
+      const groupId = group.value.id;
+      addError.value = '';
       adding.value = true;
       try {
-        for (const gameId of addSelectedIds.value) {
-          await addGameToGroup({
-            user_id: userStore.user.id,
-            group_id: group.value.id,
-            game_id: gameId
-          });
-        }
+        await addGamesToGroup(userId, groupId, [...addSelectedIds.value]);
+        if (version !== loadVersion || userId !== userStore.user?.id) return;
         closeAddModal();
         await fetchAll();
-      } catch (failure) {
-        error.value = failure.message || t('groupDetails.theChangeWasntSavedTry');
+      } catch {
+        if (version === loadVersion) addError.value = t('groupDetails.theChangeWasntSavedTry');
       } finally {
         adding.value = false;
       }
@@ -444,10 +522,10 @@ export default {
     };
 
     onMounted(fetchAll);
-    watch(() => route.params.id, fetchAll);
+    watch([() => route.params.id, () => userStore.user?.id], fetchAll);
     onBeforeUnmount(() => { loadVersion++; });
 
-    return { fetchAll,
+    return { fetchAll, groupGameCount,
       loading, error,
       group, 
       groupGames, 
@@ -463,17 +541,17 @@ export default {
       toggleSelect,
       removeSelected,
       groupRating, 
-      totalHours,
-      avgRatingText,
+      stats,
       savingRating, 
       saveRating, 
       removeGame,
-      gameImages,
+      posters,
       availableGames,
       filteredAvailable,
       showAddModal,
       addSelectedIds,
-      addSearch,
+      GAME_STATUS, GAME_STATUS_MAP, GAME_STATUS_SELECT_CLASS, platform, platforms, status, sorts, sortBy, sortField, ascending,
+      addSearch, addError, selectedMatches, selectMatches, selectOnlyResult,
       isAddSelected,
       toggleAddSelect,
       closeAddModal,
@@ -491,3 +569,55 @@ export default {
   }
 };
 </script>
+
+<style scoped>
+@media (width < 30rem) {
+  .group-actions :deep(.btn) {
+    flex: 1 1 auto;
+    font-size: 0.8125rem;
+    padding-inline: 0.5rem;
+    gap: 0.25rem;
+  }
+}
+
+.poster-shelf {
+  padding: 2rem;
+  gap: 0.75rem;
+  scrollbar-width: thin;
+}
+
+.poster-shelf img {
+  width: clamp(5rem, 24vw, 8rem);
+  aspect-ratio: 3 / 4;
+}
+
+.poster-shelf:not(.fan) img:first-child { margin-left: auto; }
+.poster-shelf:not(.fan) img:last-child { margin-right: auto; }
+
+.fan {
+  justify-content: center;
+  gap: 0;
+  overflow: hidden;
+}
+
+.fan img {
+  --offset: 0;
+  position: relative;
+  margin-inline: -0.5rem;
+  transform: translateY(calc(var(--offset) * var(--offset) * 0.5rem)) rotate(calc(var(--offset) * 8deg));
+}
+
+.fan img:nth-child(2):not(:hover) { z-index: 1; }
+
+@media (width >= 64rem) {
+  .fan img { width: clamp(9rem, 13vw, 11rem); }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .poster-shelf img { transition: transform 200ms ease; }
+  .poster-shelf:not(.fan) img:hover {
+    z-index: 2;
+    transform: translateY(-0.4rem) scale(1.05);
+  }
+}
+</style>

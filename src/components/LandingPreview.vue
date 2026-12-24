@@ -1,12 +1,12 @@
 <template>
   <figure ref="preview" class="landing-preview" :class="{ 'preview-unframed': kind === 'library' || kind === 'summary' }">
     <div v-if="kind === 'library'" class="preview-shelf">
-      <div v-for="game in games" :key="game.id" class="preview-game">
+      <div v-for="game in games" :key="game.id" class="preview-game [&_.card-body]:p-[.7rem] [&_.card-title]:text-[.9rem]">
         <GameCard :game="game" :tcg="desktopTcg" lazy />
       </div>
     </div>
     <div v-else-if="kind === 'details'" class="preview-details">
-      <div class="details-webview" :aria-label="$t('landingPreview.gameDetailsFromTheGamenote')">
+      <div class="details-webview [&_.api-game-details]:min-w-0 [&_.api-game-details]:p-2" :aria-label="$t('landingPreview.gameDetailsFromTheGamenote')">
         <ApiGameDetails v-if="nearby" preview-game-id="134588" :preview-platforms="['PlayStation 5', 'PC', 'Xbox Series X/S']" />
         <a v-else href="/api-games/134588" class="link">{{ $t('landingPreview.viewGameDetailsInGamenote') }}</a>
       </div>
@@ -16,10 +16,10 @@
         <div class="import-flows" aria-hidden="true">
         <svg ref="connections" class="import-connections" viewBox="0 0 320 320" fill="none" aria-hidden="true">
           <path v-for="pulse in pulses" :key="pulse.source" :d="pulse.path"
-            :class="[`connection-${pulse.source}`, { 'future-path': pulse.future }]" />
+            :class="`connection-${pulse.source}`" :data-source="pulse.source" :stroke-dasharray="pulse.future ? '4 5' : null" :opacity="pulse.future ? 0.3 : null" />
           <template v-for="pulse in pulses" :key="`${pulse.source}-${pulse.cycle}`">
             <path v-if="!pulse.future" :d="pulse.path" pathLength="100" class="import-particle"
-              :class="[`particle-${pulse.source}`, { 'future-pulse': pulse.future }]"
+              :class="`particle-${pulse.source}`" :data-source="pulse.source"
               :style="{ '--pulse-duration': `${pulse.duration}s`, '--pulse-delay': `${pulse.delay}s` }"
               @animationend="restartPulse(pulse)" />
           </template>
@@ -46,6 +46,7 @@
 import { ref, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
 import GamenoteLogo from './GamenoteLogo.vue'
 import GameCard from './GameCard.vue'
+import { landingGames as games } from '../constants/landingGames.js'
 import avatar from '../assets/landing-avatar.webp'
 
 const GamerCard = defineAsyncComponent(() => import('./GamerCard.vue'))
@@ -102,11 +103,6 @@ onUnmounted(() => {
   observer?.disconnect()
   pointerQuery?.removeEventListener('change', updateTcg)
 })
-const games = [
-  { id: 'demo-tlou', title: 'The Last of Us Part I', platform: 'PlayStation 5', status: 'completed', rating: 5, play_time: 112, genre: 'Action, Adventure', image_url: '/landing-covers/demo-tlou.webp', progress_mode: 'trophies_psn', progress_value: 29, progress_total: 29 },
-  { id: 'demo-hollow', title: 'Hollow Knight', platform: 'Nintendo Switch', status: 'playing', rating: 4, play_time: 28, genre: 'Action, Metroidvania', image_url: '/landing-covers/demo-hollow.webp', progress_mode: 'achievements', progress_value: 30, progress_total: 30 },
-  { id: 'demo-dokev', title: 'DokeV', platform: 'PC', status: 'wishlist', rating: 0, play_time: 0, genre: 'Adventure', image_url: '/landing-covers/demo-dokev.webp' },
-]
 </script>
 
 <style scoped>
@@ -116,19 +112,17 @@ const games = [
 .preview-shelf::-webkit-scrollbar { display: none; }
 .preview-game { position: relative; flex: 1 0 155px; min-width: 0; }
 .preview-game:hover, .preview-game:focus-within { z-index: 1; }
-.preview-shelf :deep(.card-body) { padding: .7rem; }
-.preview-shelf :deep(.card-title) { font-size: .9rem; }
 .preview-details { min-width: 0; border-radius: 1rem; overflow: hidden; }
 .details-webview { min-width: 0; }
-.details-webview :deep(.api-game-details) { min-width: 0; padding: .5rem; }
 .import-orbit { position: relative; width: 100%; max-width: 320px; aspect-ratio: 1; margin: 1rem auto; }
 .import-flows { position: absolute; inset: 0; pointer-events: none; mask-image: radial-gradient(ellipse 22% 22% at center, transparent 0 70%, black 100%), radial-gradient(circle at 7.5% 50%, transparent 20px, black 32px), radial-gradient(circle at 50% 10%, transparent 20px, black 32px), radial-gradient(circle at 92.5% 50%, transparent 20px, black 32px), radial-gradient(circle at 50% 85%, transparent 20px, black 32px); mask-composite: intersect; }
 .import-connections { position: absolute; inset: 0; width: 100%; height: 100%; stroke-opacity: .3; stroke-width: 2; stroke-linecap: round; }
-.connection-steam { stroke: #fff; }
-.connection-psn { stroke: #168bff; stroke-opacity: .5; }
-.future-path { stroke-dasharray: 4 5; opacity: .3; }
-.connection-xbox { stroke: #107c10; }
-.connection-nintendo { stroke: #e60012; }
+.import-connections [data-source] { stroke: currentColor; }
+[data-source="steam"] { color: #fff; }
+[data-source="psn"] { color: #168bff; }
+[data-source="psn"]:not(.import-particle) { stroke-opacity: .5; }
+[data-source="xbox"] { color: #107c10; }
+[data-source="nintendo"] { color: #e60012; }
 .import-node { position: absolute; display: flex; align-items: center; justify-content: center; width: 15%; height: 20%; transform: translate(-50%, -50%); }
 .source-logo { width: 2.5rem; height: 2.5rem; }
 .source-steam { left: 7.5%; top: 50%; }
@@ -138,15 +132,10 @@ const games = [
 .future-label { position: absolute; top: 100%; width: 5rem; text-align: center; font-size: .65rem; }
 .import-target { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; }
 .import-particle { --pulse-duration: 3s; --pulse-delay: 0s; stroke-width: 2.5; stroke-linecap: round; stroke-opacity: 1; stroke-dasharray: 12 188; filter: drop-shadow(0 0 3px currentColor); animation: import-flow var(--pulse-duration) linear var(--pulse-delay) both; }
-.particle-steam { color: #fff; stroke: currentColor; }
-.particle-psn { color: #168bff; stroke: currentColor; }
-.particle-xbox { color: #107c10; stroke: currentColor; }
-.particle-nintendo { color: #e60012; stroke: currentColor; }
-.future-pulse { --pulse-opacity: .3; filter: none; }
 .preview-summary { min-width: 0; }
 .summary-placeholder { aspect-ratio: 8/5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; border-radius: 1rem; background: var(--color-base-100); color: var(--color-base-content); }
-@keyframes import-flow { 0% { stroke-dashoffset: 12; opacity: 0; } 15%, 85% { opacity: var(--pulse-opacity, 1); } 100% { stroke-dashoffset: -100; opacity: 0; } }
+@keyframes import-flow { 0% { stroke-dashoffset: 12; opacity: 0; } 15%, 85% { opacity: 1; } 100% { stroke-dashoffset: -100; opacity: 0; } }
 @media (min-width: 1024px) { .preview-shelf { overflow: visible; } }
-@media (max-width: 480px) { .landing-preview { padding: 1rem; } .details-webview :deep(.api-game-details) { min-width: 0; } }
-@media (prefers-reduced-motion: reduce) { .import-particle { animation: none; stroke-dashoffset: -44; opacity: var(--pulse-opacity, 1); } }
+@media (max-width: 480px) { .landing-preview { padding: 1rem; } }
+@media (prefers-reduced-motion: reduce) { .import-particle { animation: none; stroke-dashoffset: -44; opacity: 1; } }
 </style>

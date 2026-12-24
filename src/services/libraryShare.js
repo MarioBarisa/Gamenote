@@ -16,12 +16,14 @@ export async function saveShareSettings(username, scope) {
   return data;
 }
 
+export class LibraryUnavailableError extends Error {}
+
 export async function loadPublicLibrary(username, section = 'header', options = {}, signal) {
   let request = supabase.rpc('get_public_library', { p_username: username, p_section: section, p_options: options });
   if (signal) request = request.abortSignal(signal);
   const { data, error } = await request;
   if (error) throw new Error(t('libraryShare.theLibraryCouldntBeLoaded'));
-  if (!data) throw new Error(t('libraryShare.theLibraryIsUnavailable'));
+  if (!data) throw new LibraryUnavailableError(t('libraryShare.theLibraryIsUnavailable'));
   return data;
 }
 

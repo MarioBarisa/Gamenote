@@ -25,7 +25,7 @@ function event(payload, options = {}) {
   };
 }
 
-function fixture(verify, auth, settings = env) {
+function fixture(verify, auth, settings = env, options = {}) {
   const calls = [];
   const handler = createHandler(settings, async (url, options) => {
     const target = new URL(url);
@@ -33,7 +33,7 @@ function fixture(verify, auth, settings = env) {
     if (target.hostname === 'challenges.cloudflare.com') return verify();
     assert.equal(target.origin, env.VITE_SUPABASE_URL);
     return auth();
-  });
+  }, options);
   return { handler, calls };
 }
 
@@ -220,4 +220,64 @@ test('web auth vraća poznate kategorije bez zapisa osjetljivih vrijednosti', as
     check(await handler(event(login)), status, { error });
     assert.deepEqual(log.mock.calls.at(-1).arguments, ['[web-auth]', error]);
   }
+});
+
+test('Turnstile dopušta testni par samo u lokalnom razvoju', async context => {
+  context.mock.method(console, 'info', () => {});
+  const payload = { ...login, token: 'XXXX.DUMMY.TOKEN.XXXX' };
+  const local = event(payload);
+  const verify = () => Response.json({ success: true, hostname: 'example.com', action: 'test' });
+  const auth = () => Response.json({ ...session, expires_in: 3600, user });
+  for (const host of ['localhost:5173', '127.0.0.1:8888', '[::1]:5173']) {
+    local.headers.host = host;
+    const { handler, calls } = fixture(verify, auth, env, { localDev: true });
+    check(await handler(local), 200, { session });
+    assert.equal(calls[0].body.secret, '1x0000000000000000000000000000000AA');
+    assert.equal(calls.length, 2);
+  }
+  for (const [host, localDev] of [['localhost:5173', false], ['localhost.example.com', true], ['gamenote.eu', true]]) {
+    local.headers.host = host;
+    const { handler, calls } = fixture(verify, () => assert.fail('Supabase'), env, { localDev });
+    check(await handler(local), 403, { error: 'challenge_failed' });
+    assert.equal(calls[0].body.secret, env.TURNSTILE_SECRET_KEY);
+  }
+});
+
+test('Vite prosljeđuje lokalnu prijavu tek nakon uspješne provjere', async context => {
+  const { createServer } = await import('vite');
+  const post = globalThis.fetch;
+  const previousEnv = process.env;
+  process.env = { ...previousEnv, ...env };
+  context.after(() => { process.env = previousEnv; });
+  const calls = [];
+  context.mock.method(globalThis, 'fetch', async (url, options) => {
+    const target = new URL(url);
+    const body = JSON.parse(options.body);
+    calls.push(target.pathname);
+    if (target.hostname === 'challenges.cloudflare.com') {
+      assert.equal(body.secret, '1x0000000000000000000000000000000AA');
+      return Response.json({ success: body.response === login.token });
+    }
+    assert.equal(target.pathname, '/auth/v1/token');
+    assert.equal(target.origin, env.VITE_SUPABASE_URL);
+    assert.equal(body.email, login.email);
+    assert.equal(body.password, login.password);
+    return Response.json({ ...session, expires_in: 3600, user });
+  });
+  const server = await createServer({
+    server: { host: '127.0.0.1', port: 0, hmr: false },
+    optimizeDeps: { noDiscovery: true },
+  });
+  context.after(() => server.close());
+  await server.listen();
+  const url = new URL('/.netlify/functions/web-auth', server.resolvedUrls.local[0]);
+  for (const token of ['rejected', login.token]) {
+    const response = await post(url, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...login, token }),
+    });
+    assert.equal(response.status, token === login.token ? 200 : 400);
+    assert.deepEqual(await response.json(), token === login.token ? { session } : { error: 'challenge_failed' });
+  }
+  assert.deepEqual(calls, ['/turnstile/v0/siteverify', '/turnstile/v0/siteverify', '/auth/v1/token']);
 });

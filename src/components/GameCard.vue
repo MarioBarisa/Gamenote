@@ -3,7 +3,7 @@
     :is="tcgActive ? 'hover-tilt' : 'div'"
     v-bind="tcgActive ? tiltAttrs : {}"
     class="game-card-host h-full"
-    :class="marquee ? 'marquee-card' : ''"
+    :class="{ 'shared-game-summary': sharedSummary, 'group-dialog-card': inGroupDialog }"
   >
     <div
       class="game-card relative card bg-base-200 shadow-xl h-full"
@@ -18,8 +18,8 @@
         :src="getGameImage(game)"
         :alt="game.title"
         class="w-full h-full object-cover"
-        :width="marquee ? 300 : 264"
-        :height="marquee ? 150 : 374"
+        width="264"
+        height="374"
         :fetchpriority="marquee ? 'low' : undefined"
         decoding="async"
         @error="posterError"
@@ -51,7 +51,7 @@
       
       <div class="flex flex-wrap items-center gap-y-1 text-xs sm:text-sm mb-2">
         <component :is="to ? 'router-link' : 'span'" :to="to || undefined" :tabindex="to ? -1 : undefined" @click="to && $emit('open')" :class="{ 'relative z-20': to }" class="badge badge-outline p-2 h-auto tooltip tooltip-top" :data-tip="game.platform || $t('common.unknownPlatform')" :aria-label="game.platform || $t('common.unknownPlatform')">
-          <PlatformIcon :name="game.platform" class="marquee-platform w-6 h-6" />
+          <PlatformIcon :name="game.platform" class="w-6 h-6" />
         </component>
         <component :is="to ? 'router-link' : 'span'" v-if="visibleGenres.length" :to="to || undefined" :tabindex="to ? -1 : undefined" @click="to && $emit('open')" :class="{ 'relative z-20': to }" class="badge badge-outline ml-1 sm:ml-2 p-2 h-auto" :aria-label="visibleGenres.join(', ')">
           <span v-for="g in visibleGenres" :key="g" class="tooltip tooltip-top inline-flex" :data-tip="g">
@@ -66,7 +66,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
           </svg>
         </button>
-        <button v-else class="relative z-20 ml-1 sm:ml-2 btn btn-ghost btn-xs sm:btn-sm p-1 sm:p-2 h-auto shrink-0 invisible" aria-hidden="true">
+        <button v-else-if="!inGroupDialog" class="relative z-20 ml-1 sm:ml-2 btn btn-ghost btn-xs sm:btn-sm p-1 sm:p-2 h-auto shrink-0 invisible" aria-hidden="true">
           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 sm:w-5 sm:h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
           </svg>
@@ -88,7 +88,7 @@
         </AppModal>
       </Teleport>
       
-      <div v-if="game.rating != null" class="flex items-center mb-2">
+      <div v-if="game.rating != null" class="game-rating flex items-center mb-2">
         <div class="flex">
           <template v-for="star in 5" :key="star">
             <svg class="w-3 h-3 sm:w-4 sm:h-4" 
@@ -103,11 +103,11 @@
       </div>
       
 
-      <div v-if="meta" class="mt-auto space-y-2 pt-2">
+      <div v-if="meta" class="game-meta mt-auto space-y-2 pt-2">
 
 
 <!-- Datumi -->
-<div class="flex items-center gap-1.5 text-xs min-h-8" :class="showDates ? 'opacity-60' : 'opacity-40'">
+<div class="flex items-center gap-1.5 text-xs min-h-8" :class="showDates ? 'opacity-60' : 'opacity-40 empty-meta'">
   <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
   </svg>
@@ -127,12 +127,12 @@
 </div>
 
 <!-- Play time -->
-<div class="text-xs sm:text-sm min-h-5 flex items-center opacity-70">
+<div :class="{ 'empty-meta': playedTime === '—' }" class="game-time text-xs sm:text-sm min-h-5 flex items-center opacity-70">
   {{ playedTime }}
 </div>
 
 <!-- Progress -->
-<div class="space-y-1" :aria-label="hasProgress ? undefined : $t('gameCard.noProgressData')">
+<div class="game-progress space-y-1" :class="{ 'empty-meta': !hasProgress }" :aria-label="hasProgress ? undefined : $t('gameCard.noProgressData')">
   <div class="w-full rounded-full h-2 overflow-hidden" :class="hasProgress ? 'bg-gray-700' : 'bg-base-300/50 border border-dashed border-base-content/25'">
     <div
       v-if="hasProgress && progress.percent !== null"
@@ -140,10 +140,10 @@
       :style="{ width: `${achievementPercent}%` }"
     ></div>
   </div>
-  <div class="flex justify-between items-center gap-1 text-xs min-h-4" :class="{ 'opacity-40': !hasProgress }">
+  <div class="flex justify-between items-center gap-1 text-xs min-h-4" :class="{ 'empty-progress': !hasProgress }">
     <template v-if="hasProgress">
       <span class="font-semibold min-w-0">{{ progress.text }}<template v-if="game.progress_mode !== 'leaderboard_rank' && !game.progress_mode?.startsWith('completion_')"> {{ ' ' + achievementLabel }}</template></span>
-      <span v-if="progress.percent !== null" class="opacity-70 shrink-0">{{ achievementPercent }}%</span>
+      <span v-if="progress.percent !== null" class="opacity-70 shrink-0" :class="{ 'duplicate-percent': progress.text === achievementPercent + '%' }">{{ achievementPercent }}%</span>
     </template>
     <template v-else>
       <span class="font-semibold">— {{ achievementLabel }}</span>
@@ -180,6 +180,8 @@ export default {
   emits: ['open'],
   components: { AppModal, PlatformIcon, GenreIcon },
   props: {
+    inGroupDialog: Boolean,
+    sharedSummary: Boolean,
     to: { type: String, default: '' },
     game: {
       type: Object,
@@ -256,7 +258,12 @@ export default {
       return null;
     },
     tiltAttrs() {
-      return tiltAttributes(this.foilVariant);
+      const attrs = tiltAttributes(this.foilVariant);
+      if (this.inGroupDialog) {
+        attrs['tilt-factor'] = '0.65';
+        attrs['scale-factor'] = '1.02';
+      }
+      return attrs;
     },
     genreList() {
       const game = this.game;
@@ -346,6 +353,70 @@ export default {
 </script>
 
 <style scoped>
+.empty-progress { opacity: var(--empty-progress-opacity, 0.4); }
+@media (width < 40rem) {
+  .group-dialog-card .card-body {
+    padding: 0.625rem;
+    gap: 0.375rem;
+  }
+
+  .group-dialog-card .card-body > * {
+    margin-bottom: 0;
+  }
+
+  .group-dialog-card .card-body .badge-outline {
+    padding: 0.25rem;
+  }
+
+  .group-dialog-card .badge-outline svg {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .group-dialog-card .card-body > .game-meta {
+    display: none;
+  }
+}
+
+.shared-game-summary .empty-meta,
+.shared-game-summary .empty-meta > .empty-progress { opacity: 0.75; }
+
+@media (width < 48rem) {
+  .shared-game-summary .game-card {
+    display: grid;
+    grid-template-columns: clamp(5.5rem, 27vw, 8rem) minmax(0, 1fr);
+    gap: 0.5rem 0.875rem;
+    align-items: center;
+    padding: 0.75rem;
+    box-shadow: none;
+    scale: 1;
+  }
+
+  .shared-game-summary figure {
+    grid-row: 1 / 5;
+    aspect-ratio: 3 / 4;
+    border-radius: var(--radius-box);
+  }
+
+  .shared-game-summary .card-body,
+  .shared-game-summary .game-meta { display: contents; }
+
+  .shared-game-summary .card-title,
+  .shared-game-summary [aria-hidden="true"].mb-2,
+  .shared-game-summary .invisible,
+  .shared-game-summary .duplicate-percent,
+  .shared-game-summary .empty-meta { display: none; }
+
+  .shared-game-summary .card-body > * { margin-bottom: 0; }
+  .shared-game-summary figure .badge { padding: 0.25rem; gap: 0.125rem; font-size: 0.6875rem; }
+  .shared-game-summary .badge-outline { padding: 0.25rem; }
+  .shared-game-summary .badge-outline svg { width: 1rem; height: 1rem; }
+  .shared-game-summary .game-rating { grid-area: 2 / 2; }
+  .shared-game-summary .game-time { grid-area: 4 / 2; font-size: 0.875rem; }
+  .shared-game-summary .game-meta > :not(.game-time) { grid-column: 1 / -1; margin: 0; }
+}
+
+
 /* Tooltip prikazuje samo precizni pokazivač. */
 @media (hover: none), (pointer: coarse) {
   .tooltip::before,
@@ -354,70 +425,19 @@ export default {
   }
 }
 
-/* Kompaktan prikaz samo za marquee. */
-.marquee-card .game-card {
-  height: auto;
-  border-radius: 0.5rem !important;
-  overflow: hidden;
-}
-
-.marquee-card .game-card figure {
-  height: 4.5rem !important;
-  overflow: hidden;
-  border-radius: 0.5rem 0.5rem 0 0 !important;
-}
-
-@media (min-width: 640px) {
-  .marquee-card .game-card figure {
-    height: 5.5rem !important;
-  }
-}
-
-@media (min-width: 768px) {
-  .marquee-card .game-card figure {
-    height: 6.5rem !important;
-  }
-}
-
-.marquee-card .game-card img {
-  object-fit: cover !important;
-}
-
-.marquee-card .game-card .card-body {
-  padding: 0.2rem 0.45rem !important;
-  border-radius: 0 0 0.5rem 0.5rem !important;
-}
-
-.marquee-card .game-card .card-title {
-  font-size: 0.7rem;
-  line-height: 1.1;
-}
-
-.marquee-card .game-card .badge {
-  font-size: 0.55rem !important;
-  padding: 0.08rem 0.3rem !important;
-  height: auto !important;
-  min-height: 0 !important;
-}
-
-.marquee-card .badge-outline {
-  padding: 0.15rem 0.25rem !important;
-}
-
-.marquee-card .badge-outline svg,
-.marquee-card .marquee-platform {
-  width: 0.9rem !important;
-  height: 0.9rem !important;
-}
-
-.marquee-card .text-xs,
-.marquee-card .text-sm {
-  font-size: 0.6rem !important;
-}
-
 /* ===== TCG način ===== */
 .game-card-host {
   display: block;
+  position: relative;
+  z-index: 0;
+}
+
+.game-card-host:focus-within {
+  z-index: 1;
+}
+
+.game-card-host:is(:hover, :active) {
+  z-index: 2;
 }
 
 /* Izolacija: folija smije miješati isključivo sa svojim sadržajem (poster img).

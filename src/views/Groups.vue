@@ -74,6 +74,7 @@ import { fetchUserRows } from '../services/libraryData';
 import { ref, onMounted, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useUserStore } from '../stores/user';
+import { groupPosters } from '../services/groupPresentation.js';
 import { listGroups, createGroup } from '../services/groupsApi';
 
 export default {
@@ -98,7 +99,7 @@ export default {
         if (!userStore.user) return;
         groups.value = await listGroups(userStore.user.id);
         
-        const links = await fetchUserRows(supabase, 'game_groups', userStore.user.id, { columns: '*, games:game_id(*)' });
+        const links = await fetchUserRows(supabase, 'game_groups', userStore.user.id, { columns: 'group_id, games:game_id(image_url, background_image, rating)' });
         const map = {};
         for (const link of links) {
           if (!map[link.group_id]) map[link.group_id] = [];
@@ -118,9 +119,7 @@ export default {
     const groupsWithGames = computed(() => {
       return groups.value.map(group => {
         const games = groupGamesMap.value[group.id] || [];
-        const gameImages = games
-          .map(gg => gg.games?.background_image || gg.games?.image_url)
-          .filter(img => img);
+        const gameImages = groupPosters(games.map(link => link.games));
         
         return {
           ...group,

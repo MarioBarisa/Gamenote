@@ -1,11 +1,11 @@
 <template>
     <div class="hero-marquee absolute inset-0 z-0 overflow-hidden pointer-events-none" >
-      <div aria-hidden="true" class="flex flex-col justify-between gap-2 sm:gap-4 h-full py-4 sm:py-8">
-        <div v-for="(row, rowIndex) in heroRows" :key="rowIndex" class="hero-marquee-fade w-full overflow-hidden">
-          <div class="hero-marquee-track" :style="{ '--marquee-duration': row.duration, '--marquee-direction': row.direction, animationPlayState: paused ? 'paused' : 'running' }">
-            <template v-for="copy in 2" :key="copy">
-              <div v-for="demo in row.games" :key="`${demo.id}-${copy}`" class="shrink-0 w-44 sm:w-48 md:w-56 px-2">
-                <GameCard :game="demo" lazy no-tcg marquee :meta="false" />
+      <div aria-hidden="true" class="hero-marquee-rows grid grid-cols-1 auto-rows-fr gap-3 sm:gap-5">
+        <div v-for="(row, rowIndex) in heroRows" :key="rowIndex" class="hero-marquee-fade w-full">
+          <div class="hero-marquee-track h-full" :style="{ '--marquee-duration': row.duration, '--marquee-direction': row.direction, animationPlayState: paused ? 'paused' : 'running' }">
+            <template v-for="copy in 3" :key="copy">
+              <div v-for="demo in row.games" :key="`${demo.id}-${copy}`" class="grow shrink-0 w-64 md:w-80 px-2.5">
+                <GameCard :game="demo" lazy no-tcg marquee />
               </div>
             </template>
           </div>
@@ -16,8 +16,10 @@
 </template>
 <script setup>
 import { ref } from 'vue'
-const paused = ref(false)
 import GameCard from './GameCard.vue'
+import { landingGames } from '../constants/landingGames.js'
+
+const paused = ref(false)
 const marqueeRows = [
   { duration: '42s', direction: 'normal' },
   { duration: '55s', direction: 'reverse' },
@@ -25,7 +27,6 @@ const marqueeRows = [
 ]
 
 const demoGames = [
-  { id: 1, title: 'Hollow Knight', platform: 'Nintendo Switch', genre: 'Action, Metroidvania', status: 'completed', rating: 5, image_url: '/landing-covers/1.webp', play_time: 48, start_date: '2023-01-10', end_date: '2023-03-02' },
   { id: 2, title: 'Elden Ring', platform: 'PlayStation 5', genre: 'Action, RPG', status: 'completed', rating: 4, image_url: '/landing-covers/2.webp', play_time: 96, progress_total: 100, progress_value: 82, progress_mode: 'achievements_steam' },
   { id: 3, title: 'God of War', platform: 'PlayStation 5', genre: 'Adventure, Action', status: 'backlog', rating: 5, image_url: '/landing-covers/3.webp' },
   { id: 4, title: 'The Witcher 3', platform: 'PC', genre: 'Adventure, RPG', status: 'playing', rating: 4, image_url: '/landing-covers/4.webp', play_time: 120, progress_total: 100, progress_value: 55, progress_mode: 'achievements_steam' },
@@ -60,10 +61,25 @@ function shuffle(games) {
   return shuffled
 }
 
-const heroRows = marqueeRows.map(row => ({ ...row, games: shuffle(demoGames).slice(0, 10) }))
+const featured = shuffle(landingGames)
+const heroRows = marqueeRows.map((row, index) => {
+  const games = shuffle(demoGames).slice(0, 9)
+  games.push(featured[index])
+  return { ...row, games: shuffle(games) }
+})
 </script>
 <style>
 /* ====== Rotirajući GameCards marquee ====== */
+.hero-marquee-rows { zoom: 0.37; }
+@media (max-height: 800px) {
+  .hero-marquee-rows { zoom: 0.31; }
+}
+@media (min-width: 640px) {
+  .hero-marquee-rows {
+    /* Omjer dostupne visine i triju redova. */
+    zoom: clamp(0.25, tan(atan2(85dvh - 64px, 124rem)), 0.825);
+  }
+}
 .hero-marquee-fade {
   -webkit-mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent);
   mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent);
@@ -73,6 +89,7 @@ const heroRows = marqueeRows.map(row => ({ ...row, games: shuffle(demoGames).sli
   --marquee-direction: normal;
   display: flex;
   width: max-content;
+  min-width: 150%;
   will-change: transform;
   animation: marquee-left var(--marquee-duration) linear infinite;
   animation-direction: var(--marquee-direction);
@@ -80,7 +97,7 @@ const heroRows = marqueeRows.map(row => ({ ...row, games: shuffle(demoGames).sli
 
 @keyframes marquee-left {
   from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
+  to { transform: translateX(calc(-100% / 3)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

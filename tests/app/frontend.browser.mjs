@@ -83,6 +83,23 @@ export async function checkFrontend(browser, origin, artifacts) {
       const tilt = card.locator('[part="tilt"]');
       await card.hover({ position: { x: bounds.width * .2, y: bounds.height * .2 } });
       await expect.poll(() => tilt.evaluate(element => Number(getComputedStyle(element).getPropertyValue('--hover-tilt-x')))).toBeLessThan(.35);
+      if (index === 0) {
+        const overlap = await card.evaluate(element => {
+          const box = element.getBoundingClientRect();
+          const below = Array.from(document.getElementsByTagName(element.localName)).find(other => {
+            const rect = other.getBoundingClientRect();
+            return rect.top > box.top && Math.abs(rect.left - box.left) < 1;
+          });
+          if (!below) return false;
+          const row = below.parentElement;
+          row.style.transform = 'translateY(-80px)';
+          const y = row.getBoundingClientRect().top + 20;
+          const top = document.elementFromPoint(box.left + box.width / 2, y);
+          row.style.removeProperty('transform');
+          return element.contains(top);
+        });
+        assert.ok(overlap, 'Aktivna kartica ostaje iznad sljedećeg reda');
+      }
       const left = await tilt.evaluate(element => {
         const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform);
         return { x: matrix.m13, y: matrix.m23 };
@@ -210,6 +227,29 @@ export async function checkFrontend(browser, origin, artifacts) {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Širina ${width}: nema horizontalnog prelijevanja`);
       await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
       await page.screenshot({ path: `${artifacts}/frontend-library-${width}.png`, fullPage: true });
+      if (width < 640) {
+        const toolbar = page.locator('.library-toolbar');
+        const selects = toolbar.getByRole('combobox');
+        await expect(selects).toHaveCount(3);
+        await expect(page.locator('.library-status-actions [role="group"]')).toBeHidden();
+        const boxes = await selects.evaluateAll(elements => elements.map(el => el.getBoundingClientRect()));
+        assert.ok(boxes.every(box => box.top === boxes[0].top && box.height === boxes[0].height));
+        assert.ok(boxes[0].right < boxes[1].left && boxes[1].right < boxes[2].left);
+        const status = toolbar.getByRole('combobox', { name: 'Filteri statusa' });
+        const platform = toolbar.getByRole('combobox', { name: 'Platforma' });
+        await expect(status.locator('option:checked')).toHaveText('Sve 8');
+        await expect(status.locator('option[value="playing"]')).toHaveText('Playing 8');
+        await status.selectOption('rated-5');
+        await platform.selectOption('PC');
+        await expect(page.locator('.game-card')).toHaveCount(2);
+        await search.fill('Igra 5');
+        await expect(page.locator('.game-card')).toHaveCount(1);
+        await expect(page.locator('.game-card')).toContainText('Igra 5');
+        await search.fill('');
+        await platform.selectOption('');
+        await status.selectOption('all');
+        await expect(page.locator('.game-card')).toHaveCount(8);
+      }
       if (width < 1024) {
         const nav = page.locator('.btm-nav');
         await page.evaluate(() => window.scrollTo({ top: 260, behavior: 'instant' }));
@@ -518,7 +558,8 @@ export async function checkFrontend(browser, origin, artifacts) {
       await expect(dialog).toHaveCount(0);
     }
     await navigate('/groups/frontend-group');
-    await page.getByRole('button', { name: 'Odaberi', exact: true }).click();
+    await page.getByRole('button', { name: 'Ukloni igre iz grupe', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Odaberi', exact: true })).toHaveCount(0);
     const selection = page.getByRole('button', { name: 'Odaberi igru: Igra 0', exact: true });
     const indicator = selection.locator('..').locator('span[aria-hidden="true"]').last();
     for (const selected of ['true', 'false']) {

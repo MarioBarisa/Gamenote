@@ -9,7 +9,7 @@
     <template v-if="header">
       <h1 class="text-2xl sm:text-3xl font-bold text-left break-words">Gamenote · {{ header.name }}</h1>
       <div class="max-w-xl mx-auto">
-        <GamerCard :name="header.name" :username="header.username" :avatar-url="header.avatar_url" :created-at="header.created_at" :card-stats="header.card" color="signature" />
+        <GamerCard shared :name="header.name" :username="header.username" :avatar-url="header.avatar_url" :created-at="header.created_at" :card-stats="header.card" color="signature" />
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <nav class="flex flex-wrap gap-1" :aria-label="$t('publicLibrary.sharedLibrary')">
@@ -25,9 +25,12 @@
       </div>
     </template>
     <template v-if="header && tab === 'games'">
-      <LibraryStatusFilters ratings :model-value="filters.status || 'all'" @update:model-value="filterStatus" />
+      <LibraryStatusFilters class="hidden sm:block" ratings :model-value="filters.status || 'all'" @update:model-value="filterStatus" />
       <LibraryToolbar :model-value="filters.search" :sort-value="sortValue" :placeholder="$t('publicLibrary.searchLibrary')" @update:model-value="searchGames" @sort="sortGames">
-        <template #controls><TcgShareToggle class="sm:ml-auto shrink-0" :model-value="tcgActive" @update:model-value="toggleTcg" /></template>
+        <template #controls>
+          <LibraryStatusFilters mobile-select ratings :model-value="filters.status || 'all'" @update:model-value="filterStatus" />
+          <TcgShareToggle class="hidden sm:inline-flex sm:ml-auto shrink-0" :model-value="tcgActive" @update:model-value="toggleTcg" />
+        </template>
       </LibraryToolbar>
     </template>
     <template v-if="loading">
@@ -62,42 +65,85 @@
 
   <LibraryComparison v-if="compareOpen && (isPublicComparison || canCompare)" :key="isPublicComparison ? comparisonTitle : userStore.user.id + header.username" :header="header || {}" :user="userStore.user || {}" :own-share="ownShare || {}" :initial-page="isPublicComparison ? null : comparisonInitialPage" :public-pair="publicPair" @open-game="openComparisonGame" @close="compareOpen = false" />
   <dialog ref="groupDialog" class="modal" aria-labelledby="shared-group-title" @close="closeGroup">
-    <div class="modal-box w-11/12 max-w-6xl p-3 sm:p-4 md:p-6">
-      <div class="flex justify-between items-center gap-3 mb-4"><h2 id="shared-group-title" class="text-xl font-bold">{{ selectedGroup?.name || $t('common.group') }}</h2><button class="btn btn-sm btn-circle btn-ghost" :aria-label="$t('publicLibrary.closeGroup')" @click="groupDialog.close()">✕</button></div>
-      <LoadingCardGrid v-if="groupLoading" :layout="groupCardLayout" />
-      <p v-else-if="groupError" role="alert" class="alert alert-error">{{ groupError }}</p>
-      <p v-else-if="!groupItems.length">{{ $t('publicLibrary.thisGroupHasNoGames') }}</p>
-      <div v-else class="grid" :class="[groupCardLayout.container, groupCardLayout.gap]">
-        <div v-for="entry in groupItems" :key="entry.id" role="button" tabindex="0" :aria-label="$t('publicLibrary.viewGame', [entry.title])" class="min-w-0 cursor-pointer rounded-box focus-visible:outline-2 focus-visible:outline-primary" @click="openGame(entry.id)" @keydown.enter.prevent="openGame(entry.id)" @keydown.space.prevent="openGame(entry.id)"><GameCard :game="entry" size="medium" :lazy="true" :tcg="tcgActive" /></div>
+    <div class="modal-box w-11/12 max-w-6xl max-h-[86dvh] flex flex-col overflow-hidden p-0">
+      <header class="relative isolate flex items-center gap-3 overflow-hidden shrink-0 px-4 sm:px-8 py-4 sm:py-5">
+        <template v-if="groupCovers.length">
+          <img :src="groupCovers[0]" alt="" class="absolute inset-0 -z-20 size-full object-cover blur-lg opacity-40" />
+          <div class="absolute inset-0 -z-10 bg-linear-to-r from-base-100 via-base-100/85 to-transparent"></div>
+        </template>
+        <div class="min-w-0 flex-1">
+          <h2 id="shared-group-title" class="text-xl sm:text-3xl font-extrabold tracking-tight wrap-anywhere line-clamp-2">{{ selectedGroup?.name || $t('common.group') }}</h2>
+          <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm">
+            <span v-if="selectedGroup?.type" class="badge badge-sm badge-outline max-w-full truncate">{{ selectedGroup.type }}</span>
+            <span v-if="selectedGroup?.game_count != null || (!groupLoading && !groupError)" class="opacity-75">{{ groupGameCount(groupLoading || groupError ? selectedGroup?.game_count : groupTotal) }}</span>
+            <span v-if="selectedGroup?.rating != null" class="inline-flex items-center gap-1 font-semibold" :title="$t('groupDetails.groupRating')">
+              <span class="mask mask-star-2 size-4 bg-orange-400" aria-hidden="true"></span>{{ selectedGroup.rating }}/5
+            </span>
+          </div>
+          <div v-if="groupSummary" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm font-semibold tabular-nums">
+            <span class="inline-flex items-center gap-1" :title="$t('groupDetails.totalPlaytime')">
+              <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+              <span class="sr-only">{{ $t('groupDetails.totalPlaytime') }}</span>{{ groupSummary.hours }}h
+            </span>
+            <span class="inline-flex items-center gap-1" :title="$t('groupDetails.averageRating')">
+              <span class="max-sm:sr-only font-normal opacity-75">{{ $t('groupDetails.averageRating') }}</span>
+              <span class="sm:hidden" aria-hidden="true">Ø</span>
+              <span class="mask mask-star-2 size-3.5 bg-orange-400" aria-hidden="true"></span>{{ groupSummary.average }}
+            </span>
+          </div>
+        </div>
+        <div v-if="groupCovers.length" class="flex items-center justify-center shrink-0 mx-2 sm:mx-8" aria-hidden="true">
+          <img v-for="(cover, index) in groupCovers" :key="index" :src="cover" alt=""
+            class="group-cover w-[clamp(2.5rem,11.5vw,2.875rem)] sm:w-20 aspect-[3/4] rounded-md sm:rounded-lg object-cover ring-1 ring-white/20 shadow-lg"
+            :style="{ '--offset': index - (groupCovers.length - 1) / 2 }" />
+        </div>
+        <button class="btn btn-sm btn-circle bg-transparent max-sm:focus-visible:-outline-offset-5 sm:bg-base-100/80 border-0 shadow-none self-start" :aria-label="$t('publicLibrary.closeGroup')" @click="groupDialog.close()">
+          <span class="grid size-7 place-items-center rounded-full bg-base-100/80 text-xs sm:contents">✕</span>
+        </button>
+      </header>
+      <div :key="groupPage" class="group-content overflow-y-auto overscroll-contain p-3 sm:px-8 sm:py-9">
+        <LoadingCardGrid v-if="groupLoading" :layout="groupCardLayout" />
+        <div v-if="groupError" role="alert" class="alert alert-error mb-3">
+          {{ groupError }}<button class="btn btn-sm" @click="loadGroup">{{ $t('common.tryAgain') }}</button>
+        </div>
+        <p v-else-if="!groupLoading && !groupItems.length">{{ $t('publicLibrary.thisGroupHasNoGames') }}</p>
+        <div v-if="groupItems.length" class="grid" :class="[groupCardLayout.container, groupCardLayout.gap]">
+          <div v-for="entry in visibleGroupGames" :key="entry.id" role="button" tabindex="0" :aria-label="$t('publicLibrary.viewGame', [entry.title])" class="min-w-0 relative hover:z-10 focus-visible:z-10 cursor-pointer rounded-box focus-visible:outline-2 focus-visible:outline-primary" @click="openGame(entry.id)" @keydown.enter.prevent="openGame(entry.id)" @keydown.space.prevent="openGame(entry.id)"><GameCard in-group-dialog :game="entry" size="medium" :lazy="true" :tcg="tcgActive" /></div>
+        </div>
+        <div v-if="groupTotal > 48" class="flex justify-center items-center gap-3 mt-4"><button class="btn btn-sm" :disabled="groupLoading || groupPage <= 1" @click="groupPage--">{{ $t('publicLibrary.previous') }}</button><span>{{ groupPage }} / {{ Math.ceil(groupTotal / 48) }}</span><button class="btn btn-sm" :disabled="groupPage * 48 >= groupItems.length" @click="groupPage++">{{ $t('publicLibrary.next') }}</button></div>
       </div>
-      <div v-if="groupTotal > 48" class="flex justify-center items-center gap-3 mt-4"><button class="btn btn-sm" :disabled="groupLoading || groupPage <= 1" @click="loadGroup(groupPage - 1)">{{ $t('publicLibrary.previous') }}</button><span>{{ groupPage }} / {{ Math.ceil(groupTotal / 48) }}</span><button class="btn btn-sm" :disabled="groupLoading || groupPage * 48 >= groupTotal" @click="loadGroup(groupPage + 1)">{{ $t('publicLibrary.next') }}</button></div>
     </div>
     <form method="dialog" class="modal-backdrop"><button>{{ $t('publicLibrary.closeGroup') }}</button></form>
   </dialog>
 
-  <dialog ref="gameDialog" class="modal" aria-labelledby="shared-game-title" @close="closeGame">
-    <div class="modal-box w-11/12 max-w-4xl">
-      <div class="flex justify-between items-center gap-3 mb-4"><h2 id="shared-game-title" class="text-xl font-bold">{{ game?.title || $t('publicLibrary.gameInformation') }}</h2><button class="btn btn-sm btn-circle btn-ghost" :aria-label="$t('publicLibrary.closeGame')" @click="gameDialog.close()">✕</button></div>
+  <dialog ref="gameDialog" class="modal overscroll-contain" aria-labelledby="shared-game-title" @close="closeGame">
+    <div ref="gamePanel" class="modal-box w-11/12 max-w-4xl max-md:max-h-[86dvh] max-md:p-4 max-md:pt-0 overscroll-contain">
+      <header class="flex justify-between items-center gap-3 mb-4 max-md:sticky max-md:top-0 max-md:z-10 max-md:bg-base-100 max-md:py-2 max-md:mb-1">
+        <h2 id="shared-game-title" class="text-xl font-bold min-w-0 wrap-anywhere max-md:text-lg max-md:max-h-[20dvh] max-md:overflow-y-auto">{{ game?.title || $t('publicLibrary.gameInformation') }}</h2>
+        <button class="btn btn-sm btn-circle btn-ghost shrink-0 max-md:focus-visible:-outline-offset-5" :aria-label="$t('publicLibrary.closeGame')" @click="gameDialog.close()">✕</button>
+      </header>
       <div v-if="gameLoading" class="grid md:grid-cols-[200px_1fr] gap-5">
-        <div class="skeleton w-full aspect-[3/4] self-start" aria-hidden="true"></div>
+        <div class="skeleton w-full aspect-[3/4] max-md:aspect-[2/1] self-start" aria-hidden="true"></div>
         <LoadingCardGrid :layout="statsLayout" variant="panels" :label="$t('common.loadingGame')" />
       </div>
       <p v-else-if="gameError" role="alert" class="alert alert-error">{{ gameError }}</p>
       <template v-else-if="game">
         <div class="grid md:grid-cols-[200px_1fr] gap-5">
-          <GameCard :game="game" :tcg="false" />
+          <GameCard shared-summary :game="game" :tcg="false" />
           <div class="space-y-4 min-w-0">
             <div>
               <span class="flex items-center gap-2 text-sm opacity-70 font-semibold mb-1"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" /></svg>{{ $t('common.description') }}</span>
-              <p id="shared-game-description" ref="descriptionText" class="shared-game-description whitespace-pre-line break-words" :class="descriptionExpanded ? '' : 'line-clamp-3 sm:line-clamp-none'">{{ game.description || $t('publicLibrary.descriptionUnavailable') }}</p>
-              <button v-if="descriptionOverflow || descriptionExpanded" type="button" class="btn btn-link btn-sm px-0 sm:hidden" :aria-expanded="descriptionExpanded" aria-controls="shared-game-description" @click="descriptionExpanded = !descriptionExpanded">{{ descriptionExpanded ? $t('publicLibrary.collapseDescription') : $t('publicLibrary.readFullDescription') }}</button>
+              <p id="shared-game-description" ref="descriptionText" class="shared-game-description whitespace-pre-line break-words max-md:text-sm max-md:leading-relaxed" :class="descriptionExpanded ? '' : 'line-clamp-3 sm:line-clamp-none'">{{ game.description || $t('publicLibrary.descriptionUnavailable') }}</p>
+              <button v-if="descriptionOverflow || descriptionExpanded" type="button" class="btn btn-link btn-sm text-base-content underline-offset-4 px-0 sm:hidden" :aria-expanded="descriptionExpanded" aria-controls="shared-game-description" @click="descriptionExpanded = !descriptionExpanded">{{ descriptionExpanded ? $t('publicLibrary.collapseDescription') : $t('publicLibrary.readFullDescription') }}</button>
             </div>
-            <dl class="shared-game-info grid grid-cols-2 gap-3">
-              <div v-for="field in detailFields" :key="field.label">
-                <dt class="flex items-center gap-2 text-sm opacity-70"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" :d="field.icon" /></svg>{{ field.label }}</dt>
-                <dd class="text-sm font-semibold break-words">{{ field.value || '—' }}</dd>
-              </div>
-              <div v-if="game.metacritic_score || game.esrb_rating" class="col-span-2 flex flex-wrap items-center justify-evenly gap-x-10 gap-y-3 bg-base-300 rounded-xl p-3 w-full">
+            <div class="shared-game-info space-y-3">
+              <dl class="grid grid-cols-2 gap-3">
+                <div v-for="field in detailFields" :key="field.label">
+                  <dt class="flex items-center gap-2 text-sm opacity-70"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" :d="field.icon" /></svg>{{ field.label }}</dt>
+                  <dd class="text-sm font-semibold break-words">{{ field.value || '—' }}</dd>
+                </div>
+              </dl>
+              <dl v-if="game.metacritic_score || game.esrb_rating" class="flex flex-wrap items-center justify-evenly gap-x-10 gap-y-3 bg-base-300 rounded-xl p-3 w-full">
                 <div v-if="game.metacritic_score" class="flex items-center gap-2">
                   <dt class="flex items-center gap-1.5 text-sm opacity-70"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" /></svg>Metacritic</dt>
                   <dd><div class="radial-progress font-bold text-lg" :class="getMetacriticColorClass(game.metacritic_score)" :style="{ '--value': game.metacritic_score, '--size': '4.2rem', '--thickness': '0.4rem' }" :aria-valuenow="game.metacritic_score" aria-label="Metacritic" role="progressbar">{{ game.metacritic_score }}</div></dd>
@@ -106,8 +152,8 @@
                   <dt class="flex items-center gap-1.5 text-sm opacity-70"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z" /></svg>ESRB</dt>
                   <dd><img v-if="esrbImage" :src="esrbImage" :alt="game.esrb_rating" class="w-12 h-auto" /><span v-else class="text-sm">{{ game.esrb_rating }}</span></dd>
                 </div>
-              </div>
-            </dl>
+              </dl>
+            </div>
             <GameSeriesSection :game="game" @open-game="openSeriesGame" />
             <div class="game-screenshots flex gap-3 overflow-x-auto" @wheel="scrollScreenshots">
               <button v-for="(url, index) in screenshots" :key="index" type="button" class="shrink-0 rounded-box hover:opacity-90 transition-opacity" :aria-label="$t('publicLibrary.openScreenshot', [index + 1])" @click="openScreenshotModal(index)">
@@ -127,7 +173,7 @@
     <form method="dialog" class="modal-backdrop"><button>{{ $t('publicLibrary.closeGame') }}</button></form>
   </dialog>
   <dialog ref="screenshotDialog" class="modal" :aria-label="$t('common.screenshotPreview')" @close="selectedScreenshotIndex = null">
-    <ScreenshotViewer v-if="selectedScreenshotIndex !== null" :images="screenshots" :selected-index="selectedScreenshotIndex" @select="openScreenshotModal" @close="closeScreenshotModal" />
+    <ScreenshotViewer v-if="Number.isInteger(selectedScreenshotIndex)" :images="screenshots" :selected-index="selectedScreenshotIndex" @select="openScreenshotModal" @close="closeScreenshotModal" />
     <form method="dialog" class="modal-backdrop"><button :aria-label="$t('publicLibrary.closeScreenshotPreview')">{{ $t('common.close') }}</button></form>
   </dialog>
   <AddSharedGameModal ref="addModal" @added="onGameAdded" />
@@ -141,7 +187,7 @@ import { supabase } from '../supabase.js';
 import { useUserStore } from '../stores/user.js';
 import { useThemeStore } from '../stores/theme.js';
 import { useCardSizeStore } from '../stores/cardSize.js';
-import { loadPublicLibrary, loadShareSettings } from '../services/libraryShare.js';
+import { LibraryUnavailableError, loadPublicLibrary, loadShareSettings } from '../services/libraryShare.js';
 import { COMPARISON_COLUMNS } from '../services/libraryComparison.js';
 import { comparisonNames } from '../services/comparisonLink.js';
 import { VERSUS_PATHS } from '../constants/versusPaths.js';
@@ -159,6 +205,7 @@ import TcgShareToggle from '../components/TcgShareToggle.vue';
 import AddSharedGameModal from '../components/AddSharedGameModal.vue';
 import LoadingCardGrid from '../components/LoadingCardGrid.vue';
 import GamerCardSkeleton from '../components/GamerCardSkeleton.vue';
+import { groupGameCount, groupPosters, groupStats } from '../services/groupPresentation.js';
 import GroupCard from '../components/GroupCard.vue';
 import { GROUP_LAYOUT } from '../constants/groupLayout.js';
 const LibraryComparison = defineAsyncComponent(() => import('../components/LibraryComparison.vue'));
@@ -202,6 +249,7 @@ const comparisonInitialPage = computed(() => {
 });
 const statsGames = ref(null);
 const gameDialog = ref(null);
+const gamePanel = ref(null);
 const screenshotDialog = ref(null);
 /** @type {import('vue').Ref<number | null>} */
 const selectedScreenshotIndex = ref(null);
@@ -261,6 +309,11 @@ watch(descriptionText, element => {
 });
 const selectedGroup = ref(null);
 const groupItems = ref([]);
+const visibleGroupGames = computed(() => groupItems.value.slice((groupPage.value - 1) * 48, groupPage.value * 48));
+const groupCovers = computed(() => groupPosters(groupItems.value.length === groupTotal.value ? groupItems.value : groupItems.value.slice(0, 48)));
+const groupSummary = computed(() => groupTotal.value > 0 && groupItems.value.length === groupTotal.value
+  ? groupStats(groupItems.value)
+  : null);
 const groupLoading = ref(false);
 const groupError = ref('');
 const groupPage = ref(1);
@@ -348,8 +401,27 @@ let gameRevision = 0;
 let groupController;
 let groupRevision = 0;
 let loadedUsername = '';
+let linkedGroup = null;
+
+function updateLibraryMetadata() {
+  if (!header.value || isPublicComparison.value) return;
+  updateMetadata({ path: `/${header.value.username}`, publicLibrary: { ...header.value, group: linkedGroup } });
+}
+
+async function findLinkedGroup(username, id, firstPage, signal) {
+  let result = firstPage;
+  for (let number = 1; ; number++) {
+    if (!result) result = await loadPublicLibrary(username, 'groups', { page: number }, signal);
+    const group = result.items.find(item => item.id === id);
+    if (group || !result.items.length || number * 48 >= result.total) return group;
+    result = null;
+  }
+}
+
 async function load() {
+  linkedGroup = null;
   compareOpen.value = false;
+  if (groupDialog.value?.open) groupDialog.value.close();
   closeScreenshotModal();
   controller?.abort(); controller = new AbortController();
   const current = ++revision;
@@ -370,14 +442,34 @@ async function load() {
     header.value = data; loadedUsername = username;
     if (tab.value === 'stats' && data.share_scope !== 'all') { await router.replace({ path: route.path, query: {} }); return; }
     const section = tab.value === 'groups' ? 'groups' : tab.value === 'stats' ? 'stats' : 'games';
+    const linkedGame = route.query.game ? openGame(String(route.query.game)) : null;
     const result = await loadPublicLibrary(username, section, options, controller.signal);
     if (current !== revision) return;
     if (section === 'stats') statsGames.value = result.items;
     else { items.value = result.items; total.value = result.total; }
-    updateMetadata({ path: `/${data.username}`, query: {}, publicLibrary: data });
-    if (route.query.game) await openGame(String(route.query.game));
-    else if (route.query.group) await openGroup({ id: String(route.query.group), name: String(route.query.name || t('common.group')) });
-  } catch (failure) { if (current === revision) { error.value = failure.message; header.value = null; } }
+    updateLibraryMetadata();
+    if (linkedGame) await linkedGame;
+    else if (typeof route.query.group === 'string' && route.query.group && ['library', 'all'].includes(data.share_scope)) {
+      const id = route.query.group;
+      let group = section === 'groups' && result.items.find(item => item.id === id);
+      if (!group && (section !== 'groups' || result.total > result.items.length)) {
+        const firstPage = section === 'groups' && page.value === 1 ? result : null;
+        group = await findLinkedGroup(username, id, firstPage, controller.signal);
+        if (current !== revision) return;
+      }
+      if (!group) {
+        header.value = null;
+        error.value = t('groupDetails.groupNotFound');
+        return;
+      }
+      await openGroup(group);
+    }
+  } catch (failure) {
+    if (current !== revision) return;
+    if (route.query.game) gameDialog.value?.close();
+    error.value = failure.message;
+    header.value = null;
+  }
   finally { if (current === revision) loading.value = false; }
 }
 function openComparisonGame(row) {
@@ -388,6 +480,7 @@ async function openGame(id, own = false, username = String(route.params.username
   closeScreenshotModal();
   gameController?.abort(); gameController = new AbortController();
   const current = ++gameRevision;
+  gamePanel.value.scrollTop = 0;
   game.value = null; gameLoading.value = true; gameError.value = ''; descriptionExpanded.value = false;
   if (!gameDialog.value.open) gameDialog.value.showModal();
   try {
@@ -411,6 +504,7 @@ async function openSeriesGame(entry) {
   closeScreenshotModal();
   gameController?.abort(); gameController = new AbortController();
   const current = ++gameRevision;
+  gamePanel.value.scrollTop = 0;
   game.value = null; gameLoading.value = true; gameError.value = ''; descriptionExpanded.value = false;
   try {
     const data = await gamesApi.getGameDetails(entry.id, { signal: gameController.signal });
@@ -425,19 +519,66 @@ async function openSeriesGame(entry) {
 }
 function closeGame() { gameRevision++; gameController?.abort(); closeScreenshotModal(); gameLoading.value = false; game.value = null; }
 async function loadGroupImages(group, signal) {
-  const result = await loadPublicLibrary(header.value.username, 'games', { group: group.id }, signal);
-  return result.items.map(game => game.background_image || game.image_url).filter(Boolean).slice(0, 4);
+  const result = await loadPublicLibrary(header.value.username, 'games', { group: group.id, sort: 'rating' }, signal);
+  return groupPosters(result.items);
 }
-async function openGroup(group) { selectedGroup.value = group; if (!groupDialog.value.open) groupDialog.value.showModal(); await loadGroup(1); }
-async function loadGroup(value) {
-  groupController?.abort(); groupController = new AbortController();
+async function openGroup(group) {
+  selectedGroup.value = group;
+  clearGroupItems();
+  if (!groupDialog.value.open) groupDialog.value.showModal();
+  await loadGroup();
+}
+function clearGroupItems() {
+  groupItems.value = [];
+  groupTotal.value = 0;
+  groupPage.value = 1;
+}
+async function loadGroup() {
+  groupController?.abort();
+  groupController = new AbortController();
+  const { signal } = groupController;
   const current = ++groupRevision;
-  groupPage.value = value; groupLoading.value = true; groupError.value = ''; groupItems.value = [];
-  try { const data = await loadPublicLibrary(String(route.params.username), 'games', { group: selectedGroup.value.id, page: value }, groupController.signal); if (current === groupRevision) { groupItems.value = data.items; groupTotal.value = data.total; } }
-  catch (failure) { if (current === groupRevision) groupError.value = failure.message; }
-  finally { if (current === groupRevision) groupLoading.value = false; }
+  const username = String(route.params.username);
+  const group = selectedGroup.value.id;
+  groupLoading.value = !groupItems.value.length;
+  groupError.value = '';
+  try {
+    const seen = new Set(groupItems.value.map(item => item.id));
+    const firstPage = 1 + Math.floor(seen.size / 48);
+    for (let page = firstPage; page === 1 || seen.size < groupTotal.value; page++) {
+      const data = await loadPublicLibrary(username, 'games', { group, page }, signal);
+      if (current !== groupRevision) return;
+      if (page === 1) groupTotal.value = data.total;
+      const expected = Math.min(48, groupTotal.value - seen.size);
+      for (const game of data.items) seen.add(game.id);
+      if (data.total !== groupTotal.value || data.items.length !== expected || seen.size !== groupItems.value.length + expected) {
+        clearGroupItems();
+        groupError.value = t('libraryShare.theLibraryCouldntBeLoaded');
+        return;
+      }
+      groupItems.value.push(...data.items);
+      groupLoading.value = false;
+    }
+    if (route.query.group === group && groupDialog.value.open) {
+      linkedGroup = selectedGroup.value;
+      updateLibraryMetadata();
+    }
+  } catch (failure) {
+    if (current !== groupRevision) return;
+    if (failure instanceof LibraryUnavailableError) clearGroupItems();
+    groupError.value = failure.message;
+  } finally {
+    if (current === groupRevision) groupLoading.value = false;
+  }
 }
-function closeGroup() { groupRevision++; groupController?.abort(); groupLoading.value = false; selectedGroup.value = null; groupItems.value = []; }
+function closeGroup() {
+  if (groupDialog.value?.open) return;
+  groupRevision++;
+  groupController?.abort();
+  groupLoading.value = false;
+  selectedGroup.value = null;
+  clearGroupItems();
+}
 function collectionQuery() { const query = { ...route.query }; delete query.game; delete query.group; delete query.name; return query; }
 function changePage(value) { router.push({ query: { ...collectionQuery(), page: value } }); }
 function applyFilters(overrides = {}) {
@@ -448,11 +589,7 @@ function filterStatus(value) {
   applyFilters({ status: value === 'all' ? '' : value });
 }
 watch(() => route.fullPath, load, { immediate: true });
-watch(locale, () => {
-  if (header.value && !isPublicComparison.value) {
-    updateMetadata({ path: `/${header.value.username}`, query: {}, publicLibrary: header.value });
-  }
-}, { flush: 'post' });
+watch(locale, updateLibraryMetadata, { flush: 'post' });
 watch(() => userStore.isLoggedIn, (loggedIn) => {
   gameDialog.value?.close(); groupDialog.value?.close();
   if (isPublicComparison.value) return;
@@ -461,3 +598,21 @@ watch(() => userStore.isLoggedIn, (loggedIn) => {
 });
 onUnmounted(() => { descriptionObserver?.disconnect(); clearTimeout(searchTimer); guestMedia.removeEventListener('change', syncGuestTcg); revision++; controller?.abort(); closeGame(); closeGroup(); });
 </script>
+
+<style scoped>
+.public-library { --empty-progress-opacity: 0.6; }
+.public-library :deep([data-filter="playing"]) { --filter-ink: 80%; }
+.group-cover {
+  --offset: 0;
+  margin-inline: -0.7rem;
+  transform: translateY(calc(var(--offset) * var(--offset) * 0.15rem - 0.2rem)) rotate(calc(var(--offset) * 10deg));
+}
+
+.group-cover:nth-child(2) { z-index: 2; }
+.group-cover:nth-child(3) { z-index: 1; }
+
+@media (height < 32rem) {
+  .group-cover { display: none; }
+}
+
+</style>

@@ -316,6 +316,9 @@
     "loadingGamercard": "Učitavam gamercard…"
   },
   "groupCard": {
+    "oneGame": "{0} igra",
+    "fewGames": "{0} igre",
+    "otherGames": "{0} igara",
     "openGroup": "Otvori grupu: {0}"
   },
   "importerGameFields": {
@@ -471,6 +474,12 @@
     "statusFilters": "Filteri statusa"
   },
   "libraryToolbar": {
+    "shortNameAZ": "Naziv A–Ž",
+    "shortNameZA": "Naziv Ž–A",
+    "shortRatingDesc": "Ocjena ↓",
+    "shortRatingAsc": "Ocjena ↑",
+    "shortHours": "Sati ↓",
+    "shortNewest": "Najnovije",
     "sortGames": "Sortiranje igara",
     "nameAZ": "Naziv (A-Ž)",
     "nameZA": "Naziv (Ž-A)",
@@ -932,6 +941,7 @@
     "viewTheSharedGameOn": "Pogledaj podijeljenu igru na Gamenoteu.",
     "comparisonDescription": "Usporedi Gamenote zbirke {'@'}{0} i {'@'}{1}.",
     "yourPersonalGameLibraryOn": "Tvoja osobna biblioteka igara na Gamenoteu.",
+    "sharedGroupDescription": "Pogledaj grupu u zbirci {'@'}{0} na Gamenoteu.",
     "sharedLibraryDescription": "Pogledaj zbirku {'@'}{0} na Gamenoteu."
   },
   "steamService": {
@@ -1065,6 +1075,13 @@
     "couldntLoadTheGamesTry": "Greška pri učitavanju igara. Pokušaj ponovno."
   },
   "groupDetails": {
+    "dateAdded": "Datum dodavanja",
+    "shareError": "Grupu nije moguće podijeliti. Pokušaj ponovno.",
+    "shareAgain": "Poveznica je spremna. Ponovno pritisni „Podijeli grupu”.",
+    "shareGroup": "Podijeli grupu",
+    "sharingOff": "Dijeljenje grupa je isključeno. U profilu otvori „Podijeli Gamenote” i odaberi „Igre i grupe” ili „Sve”.",
+    "findGame": "Pretraži po naslovu ili platformi",
+    "selectMatches": "Odaberi sve prikazane ({0})",
     "groupNotFound": "Grupa nije pronađena.",
     "renameGroup": "Preimenuj grupu",
     "groupRating": "Ocjena grupe",

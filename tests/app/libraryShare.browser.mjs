@@ -8,8 +8,11 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   let scope = 'library';
+  let secondGroupPage = false;
+  const groupPages = [];
   let saved = { username: 'player-a', share_scope: 'none' };
   const requests = [];
+  let pendingList;
   const insertedGames = [];
   let ownGames = [];
   let failLibraryCheck = false;
@@ -39,11 +42,29 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
       const payload = route.request().postData() ? route.request().postDataJSON() : {};
       if (url.pathname.endsWith('/rpc/get_public_library')) {
         requests.push(payload.p_section);
+        if (payload.p_section === 'games' && pendingList) await pendingList.promise;
         let data = null;
         if (scope !== 'none') {
           if (payload.p_section === 'header') data = { username: payload.p_username, name: 'Javni igrač', created_at: '2025-01-01', avatar_url: '', share_scope: scope, platforms: ['PC'], genres: ['RPG'], card: { hours: 25, total: 49, completed: 1, playing: 0, favoriteGame: game, favoriteGenre: { name: 'RPG' } } };
           if (payload.p_section === 'games') data = { items: payload.p_options.search === 'nema' ? [] : [game], total: payload.p_options.search === 'nema' ? 0 : 49 };
-          if (payload.p_section === 'groups') data = { items: [{ id: 'group-a', name: 'Javna grupa', type: 'collection', game_count: 1 }], total: 1 };
+          if (payload.p_section === 'games' && payload.p_options.group) {
+            data = { items: [game], total: 1 };
+            if (payload.p_options.group === 'group-b') {
+              if (payload.p_options.page) {
+                groupPages.push(payload.p_options.page);
+                if (groupPages.length === 2) return route.fulfill({ status: 400, json: { message: 'Testna greška stranice' } });
+              }
+              const games = Array.from({ length: 49 }, (_, i) => ({
+                ...game, id: String(i), title: 'Igra ' + i, play_time: 2,
+                rating: i === 48 ? 5 : i === 0 ? 3 : null, image_url: '/landing-covers/' + (i % 5 + 2) + '.webp'
+              }));
+              data = { items: payload.p_options.page === 2 ? games.slice(48) : games.slice(0, 48), total: games.length };
+            }
+          }
+          if (payload.p_section === 'groups') {
+            const later = secondGroupPage && payload.p_options.page === 2;
+            data = { items: [{ id: later ? 'group-b' : 'group-a', name: later ? 'Druga grupa' : 'Javna grupa', type: 'collection', game_count: later ? 49 : 1, rating: 4 }], total: secondGroupPage ? 49 : 1 };
+          }
           if (payload.p_section === 'game') data = game;
           if (payload.p_section === 'stats' && scope === 'all') data = { items: [game], total: 1 };
         }
@@ -97,10 +118,10 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
     await expect(page.getByRole('button', { name: 'Pogledaj igru: Javna igra' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Detalji', exact: true })).toHaveCount(0);
     if (width >= 1024) await expect(page.getByRole('checkbox', { name: 'TCG', exact: true })).toBeChecked();
-    else await expect(page.getByRole('checkbox', { name: 'TCG', exact: true })).not.toBeChecked();
+    else await expect(page.locator('.tcg-toggle input')).not.toBeChecked();
     const bounds = await page.locator('.gamer-card').boundingBox();
     assert.ok(bounds.width <= 576);
-    await expect(page.locator('.gamer-card > svg')).toHaveAttribute('viewBox', width < 560 ? '0 0 600 880' : '0 0 960 600');
+    await expect(page.locator('.gamer-card > svg')).toHaveAttribute('viewBox', width < 560 ? '0 0 600 540' : '0 0 960 600');
     const toolbar = page.locator('.public-library .library-toolbar');
     assert.ok((await toolbar.boundingBox()).height < 180);
     await expect(toolbar.getByRole('link', { name: 'Dodaj u Gamenote', exact: true })).toHaveCount(0);
@@ -108,10 +129,12 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
     assert.equal(await page.locator('header').getByText('Napravi profil ili se prijavi kako bi dobio puno iskustvo!').count(), 0);
     const position = await page.locator('.tcg-toggle').evaluate(el => !!el.closest('.library-toolbar') && !!el.parentElement.querySelector('input[type=text]') && !!el.parentElement.querySelector('select'));
     assert.equal(position, true);
-    await expect(page.locator('.tcg-toggle svg')).toBeVisible();
-    const starBounds = await page.locator('.tcg-toggle svg').boundingBox();
-    const labelBounds = await page.locator('.tcg-label').boundingBox();
-    assert.ok(starBounds.x + starBounds.width <= labelBounds.x);
+    if (width >= 640) {
+      await expect(page.locator('.tcg-toggle svg')).toBeVisible();
+      const starBounds = await page.locator('.tcg-toggle svg').boundingBox();
+      const labelBounds = await page.locator('.tcg-label').boundingBox();
+      assert.ok(starBounds.x + starBounds.width <= labelBounds.x);
+    }
     if (width >= 1024) {
       const tcgBounds = await page.locator('.tcg-toggle').boundingBox();
       const searchBounds = await page.getByRole('textbox', { name: 'Pretraži igre', exact: true }).boundingBox();
@@ -120,7 +143,27 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
       assert.ok(Math.abs(tcgBounds.x + tcgBounds.width - controlsBounds.x - controlsBounds.width) < 1);
     }
     await expect(page.getByRole('link', { name: width < 640 ? 'Registracija' : 'Napravi profil', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Playing', exact: true })).toBeVisible();
+    const status = page.getByRole('combobox', { name: 'Filteri statusa' });
+    const playing = page.getByRole('button', { name: 'Playing', exact: true });
+    if (width < 640) {
+      const hours = await page.locator('.card-playtime text').boundingBox();
+      const firstMetric = page.locator('.card-metric').first();
+      for (const text of await firstMetric.locator('text').all()) {
+        assert.ok(Math.abs((await text.boundingBox()).x - hours.x) < 1);
+      }
+      await expect(playing).toBeHidden();
+      await expect(status).toBeVisible();
+      const sortBox = await toolbar.getByRole('combobox', { name: 'Sortiranje igara' }).boundingBox();
+      const statusBox = await status.boundingBox();
+      await expect(toolbar.locator('.tcg-toggle')).toBeHidden();
+      assert.ok(sortBox.x + sortBox.width <= statusBox.x);
+      assert.ok(Math.abs(sortBox.y - statusBox.y) < 1);
+      assert.ok(Math.abs(sortBox.width - statusBox.width) < 1);
+      await expect(status.locator('option')).toHaveText(['Sve', 'Playing', 'Completed', 'Paused', 'Backlog', 'Dropped', 'Wishlist', '5/5', '4/5+']);
+    } else {
+      await expect(playing).toBeVisible();
+      await expect(status).toBeHidden();
+    }
     const navStyle = await page.locator('nav[aria-label="Podijeljena zbirka"] a').first().evaluate(el => ({ size: getComputedStyle(el).fontSize, weight: getComputedStyle(el).fontWeight, icon: !!el.querySelector('svg') }));
     assert.deepEqual(navStyle, { size: '14px', weight: '500', icon: true });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -129,7 +172,7 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
     await page.getByRole('button', { name: 'Pogledaj igru: Javna igra' }).click();
     const detail = page.getByRole('dialog', { name: 'Javna igra', exact: true });
     await expect(detail.getByRole('heading', { name: 'Serijal', exact: true })).toBeVisible();
-    const ordered = await detail.locator('.game-series').evaluate(el => el.previousElementSibling?.tagName === 'DL' && el.nextElementSibling?.classList.contains('game-screenshots'));
+    const ordered = await detail.locator('.game-series').evaluate(el => el.previousElementSibling?.matches('.shared-game-info') && el.previousElementSibling.querySelectorAll('dl').length === 2 && el.nextElementSibling?.classList.contains('game-screenshots'));
     const info = detail.locator('.shared-game-info');
     await expect(info.getByText('Početak igranja', { exact: true })).toHaveCount(0);
     await expect(info.getByText('Završetak igranja', { exact: true })).toHaveCount(0);
@@ -151,6 +194,20 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
     await expect(detail.getByRole('button', { name: 'Podijeli igru', exact: true })).toHaveCount(0);
     await expect(detail.getByRole('link', { name: 'Napravi profil', exact: true })).toHaveCount(0);
     const gameDescription = detail.locator('.shared-game-description');
+    if (width < 768) {
+      const summary = detail.locator('.shared-game-summary');
+      await expect(detail.getByRole('heading', { name: game.title, exact: true })).toHaveCount(1);
+      const poster = await summary.locator('figure').boundingBox();
+      const rating = await summary.locator('.game-rating').boundingBox();
+      assert.ok(poster.width <= 128 && poster.x + poster.width <= rating.x);
+      assert.ok(rating.y < poster.y + poster.height);
+      await expect(gameDescription).toBeInViewport();
+      const panel = detail.locator('.modal-box');
+      assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await panel.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await expect(detail.locator('header button')).toBeInViewport();
+      await panel.evaluate(el => { el.scrollTop = 0; });
+    }
     await expect(gameDescription).toHaveText(description);
     const readDescription = detail.getByRole('button', { name: 'Pročitaj cijeli opis', exact: true });
     if (width < 640) {
@@ -216,6 +273,16 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
     await expect(page.locator('dialog[aria-labelledby="shared-game-title"]')).toHaveCSS('visibility', 'hidden');
 
   }
+  pendingList = Promise.withResolvers();
+  await page.evaluate(() => window.auditRouter.push('/player-a?game=game-a'));
+  const linkedGame = page.getByRole('dialog', { name: game.title, exact: true });
+  await expect(linkedGame.locator('.shared-game-description')).toHaveText(description);
+  await linkedGame.locator('header button').click();
+  pendingList.resolve();
+  pendingList = null;
+  await expect(page.getByRole('button', { name: 'Pogledaj igru: Javna igra' })).toBeVisible();
+  await expect(linkedGame).toBeHidden();
+  await page.evaluate(() => window.auditRouter.push('/player-a'));
   game.screenshot_urls = JSON.stringify([screenshotUrls[0]]);
   await page.getByRole('button', { name: 'Pogledaj igru: Javna igra', exact: true }).click();
   await page.getByRole('button', { name: 'Otvori screenshot 1', exact: true }).click();
@@ -240,6 +307,26 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
   await page.setViewportSize({ width: 390, height: 1000 });
   await page.getByRole('combobox', { name: 'Sortiranje igara' }).selectOption('title:desc');
   await expect(page).toHaveURL(/sort=title_desc/);
+  const mobileStatus = page.getByRole('combobox', { name: 'Filteri statusa' });
+  const statusColor = () => mobileStatus.evaluate(el => getComputedStyle(el).color);
+  const background = await mobileStatus.evaluate(el => getComputedStyle(el).backgroundColor);
+  const defaultColor = await statusColor();
+  const colors = new Set();
+  for (const status of ['playing', 'paused', 'backlog', 'dropped', 'wishlist', 'completed']) {
+    await mobileStatus.selectOption(status);
+    await expect(page).toHaveURL(new RegExp('status=' + status));
+    await expect(mobileStatus).toHaveValue(status);
+    await expect(mobileStatus).toHaveCSS('background-color', background);
+    colors.add(await statusColor());
+  }
+  assert.equal(colors.size, 6);
+  assert.ok(colors.has(defaultColor));
+  await expect(page).toHaveURL(/sort=title_desc/);
+  await mobileStatus.selectOption('rated-4');
+  await expect(page).toHaveURL(/status=rated-4/);
+  await mobileStatus.selectOption('all');
+  await expect(mobileStatus).toHaveValue('all');
+  await expect.poll(statusColor).toBe(defaultColor);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('checkbox', { name: 'TCG', exact: true }).click();
   await expect(page.locator('hover-tilt')).toHaveCount(0);
@@ -289,6 +376,50 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
   await gameDialog.getByRole('button', { name: 'Zatvori igru', exact: true }).first().click();
   await expect(groupDialog).toBeVisible();
   await groupDialog.getByRole('button', { name: 'Zatvori grupu', exact: true }).first().click();
+  await expect(groupDialog).toBeHidden();
+  await page.evaluate(() => window.auditRouter.push('/player-a?tab=groups&group=group-a&name=Fake'));
+  await expect(groupDialog).toBeVisible();
+  await expect(groupDialog).toContainText('Javna igra');
+  const groupHeader = groupDialog.locator('header');
+  await expect(groupHeader).toContainText('1 igra');
+  await expect(groupHeader).toContainText('4/5');
+  await expect(groupHeader).toContainText('25h');
+  await expect(groupHeader).toContainText('5.0');
+  await expect(groupHeader.locator('.group-cover')).toHaveAttribute('src', game.image_url);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Gamenote · Javna grupa');
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /username=player-a&group=group-a$/);
+  await page.keyboard.press('Escape');
+  await expect(groupDialog).toBeHidden();
+  secondGroupPage = true;
+  await page.evaluate(() => window.auditRouter.push('/player-a?tab=groups&group=group-b'));
+  const laterGroup = page.getByRole('dialog', { name: 'Druga grupa' });
+  await expect(laterGroup).toBeVisible();
+  const laterHeader = laterGroup.locator('header');
+  await expect(laterHeader).toContainText('4/5');
+  await expect(laterGroup.getByRole('alert')).toBeVisible();
+  await expect(laterGroup.locator('.game-card')).toHaveCount(48);
+  await expect(laterHeader).not.toContainText('96h');
+  await laterGroup.getByRole('button', { name: 'Pokušaj ponovno' }).click();
+  await expect(laterHeader).toContainText('98h');
+  await expect(laterHeader).toContainText('4.0');
+  assert.deepEqual(groupPages, [1, 2, 2]);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://gamenote.eu/player-a?tab=groups&group=group-b');
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /group=group-b$/);
+  await expect(laterHeader.locator('.group-cover')).toHaveCount(4);
+  await expect(laterHeader.locator('.group-cover').first()).toHaveAttribute('src', '/landing-covers/5.webp');
+  await laterGroup.getByRole('button', { name: 'Sljedeća', exact: true }).click();
+  await expect(laterGroup.getByRole('button', { name: 'Pogledaj igru: Igra 48' })).toBeVisible();
+  await expect(laterHeader).toContainText('98h');
+  await expect(laterHeader.locator('.group-cover')).toHaveCount(4);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Gamenote · Druga grupa');
+  await page.keyboard.press('Escape');
+  await page.evaluate(async () => (await import('/src/i18n/index.js')).setLocale('en'));
+  await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', /View the group/);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Gamenote · Druga grupa');
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://gamenote.eu/player-a?tab=groups&group=group-b');
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /username=player-a&group=group-b$/);
+  await page.evaluate(async () => (await import('/src/i18n/index.js')).setLocale('hr'));
+  secondGroupPage = false;
   await page.evaluate(() => window.auditRouter.push('/player-a?tab=stats'));
   await expect(page).toHaveURL(/\/player-a$/);
   assert.equal(requests.includes('stats'), false);
@@ -584,6 +715,9 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
   await page.evaluate(() => window.auditRouter.push('/u/player-a'));
   await expect(page.getByRole('alert')).toContainText('Zbirka nije dostupna');
   await expect(page.locator('.gamer-card')).toHaveCount(0);
+  await page.evaluate(() => window.auditRouter.push('/u/player-a?tab=groups&group=group-a'));
+  await expect(page.getByRole('alert')).toContainText('Zbirka nije dostupna');
+  await expect(groupDialog).toBeHidden();
   assert.deepEqual(errors, []);
   await context.close();
   console.log('✓ Dijeljenje: zajednički navbar/filteri, kompaktna kartica, modali, dodavanje, TCG, stats i 320/390/1440 px');

@@ -7,11 +7,13 @@ export default async (request, context) => {
   if (!match) return context.next();
   const username = match[1].toLowerCase();
   if (usernameErrorKey(username)) return context.next();
+  const group = url.searchParams.get('tab') === 'groups' ? url.searchParams.get('group') : null;
   let header = null;
   let failed = false;
   try {
     const endpoint = new URL('/.netlify/functions/library-card', url.origin);
     endpoint.searchParams.set('username', username);
+    if (group !== null) endpoint.searchParams.set('group', group);
     endpoint.searchParams.set('format', 'metadata');
     const result = await fetch(endpoint, { signal: AbortSignal.timeout(5000) });
     if (result.status === 404) header = null;
@@ -22,9 +24,9 @@ export default async (request, context) => {
   if (!response.headers.get('content-type')?.includes('text/html')) return response;
   const html = await response.text();
   const title = header ? `Gamenote · ${header.name}` : 'Zbirka nije dostupna | Gamenote';
-  const description = header ? `Pogledaj zbirku @${username} na Gamenoteu.` : 'Ova zbirka trenutačno nije dostupna.';
-  const canonical = `${siteUrl}/${username}`;
-  const image = header ? `${siteUrl}/.netlify/functions/library-card?username=${username}` : previewImage;
+  const description = group && header ? `Pogledaj grupu u zbirci @${username} na Gamenoteu.` : header ? `Pogledaj zbirku @${username} na Gamenoteu.` : 'Ova zbirka trenutačno nije dostupna.';
+  const canonical = `${siteUrl}/${username}` + (group && header ? `?tab=groups&group=${encodeURIComponent(group)}` : '');
+  const image = header ? `${siteUrl}/.netlify/functions/library-card?username=${username}` + (group ? `&group=${encodeURIComponent(group)}` : '') : previewImage;
   const tags = metadataHtml({ title, description, canonical, image, robots: 'noindex, follow' });
   const body = html.replace(/<title>[^<]*<\/title>/gi, '')
     .replace(/<link\b[^>]*rel=["']canonical["'][^>]*>/gi, '')

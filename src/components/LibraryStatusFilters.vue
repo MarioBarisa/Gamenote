@@ -1,5 +1,9 @@
 <template>
-  <div ref="strip" class="w-full overflow-x-auto pb-2" :class="{ fade: more, before }" @scroll="measure" role="group" :aria-label="$t('libraryStatusFilters.statusFilters')">
+  <select v-if="mobileSelect" class="select flex-1 min-w-0 w-auto sm:hidden" :class="GAME_STATUS_SELECT_CLASS[modelValue]" :data-status="modelValue" :aria-label="$t('libraryStatusFilters.statusFilters')"
+    :value="modelValue" @change="$emit('update:modelValue', $event.target.value)">
+    <option v-for="option in options" class="bg-base-100 text-base-content" :key="option.key" :value="option.key">{{ option.label }}{{ counts ? ' ' + (counts[option.key] || 0) : '' }}</option>
+  </select>
+  <div v-else ref="strip" class="w-full overflow-x-auto pb-2" :class="{ fade: more, before }" @scroll="measure" role="group" :aria-label="$t('libraryStatusFilters.statusFilters')">
     <div class="flex flex-nowrap items-center gap-2 min-w-max">
       <template v-for="option in options" :key="option.key">
         <span v-if="option.key === 'rated-5'" class="h-5 w-px bg-base-content/30 mx-1" aria-hidden="true"></span>
@@ -19,8 +23,8 @@
 <script setup>
 import { t } from '../i18n/index.js';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { GAME_STATUS_MAP } from '../constants/gameStatus.js';
-const props = defineProps({ modelValue: { type: String, default: 'all' }, counts: Object, ratings: Boolean });
+import { GAME_STATUS_MAP, GAME_STATUS_SELECT_CLASS } from '../constants/gameStatus.js';
+const props = defineProps({ modelValue: { type: String, default: 'all' }, counts: Object, ratings: Boolean, mobileSelect: Boolean });
 defineEmits(['update:modelValue']);
 const options = computed(() => {
   const result = [{ key: 'all', label: t('common.all') }];
@@ -45,6 +49,7 @@ function measure() {
 }
 function reveal() {
   const el = strip.value;
+  if (!el) return;
   const active = el.querySelector('[aria-pressed=true]');
   if (active) {
     const rect = active.getBoundingClientRect();
@@ -55,6 +60,7 @@ function reveal() {
 }
 watch(() => props.modelValue, reveal, { flush: 'post' });
 onMounted(() => {
+  if (!strip.value) return;
   observer = new ResizeObserver(reveal);
   observer.observe(strip.value);
   observer.observe(strip.value.firstElementChild);
@@ -62,6 +68,9 @@ onMounted(() => {
 onUnmounted(() => observer?.disconnect());
 </script>
 <style scoped>
+select[data-status="playing"] {
+  color: color-mix(in oklab, var(--color-primary) 80%, var(--color-base-content));
+}
 [data-filter="rated-5"] {
   color: #281900;
   background: #facc15;
@@ -80,7 +89,7 @@ onUnmounted(() => observer?.disconnect());
   --ink: var(--btn-color, var(--color-base-content));
   color: light-dark(
     color-mix(in oklab, var(--ink) 54%, var(--color-base-content)),
-    color-mix(in oklab, var(--ink) 84%, var(--color-base-content))
+    color-mix(in oklab, var(--ink) var(--filter-ink, 84%), var(--color-base-content))
   );
   border-color: color-mix(in oklab, currentColor 82%, var(--color-base-100));
 }

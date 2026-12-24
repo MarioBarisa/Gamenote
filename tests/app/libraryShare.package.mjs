@@ -27,6 +27,18 @@ try {
   assert.equal(png.readUInt32BE(20), 750);
   assert.ok(png.length > 25000, 'PNG mora sadržavati tekst i karticu.');
   await writeFile(join(artifacts, 'card.png'), png);
+  const group = '00000000-0000-4000-8000-0123456789ab';
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => JSON.parse(init.body).p_section === 'groups'
+    ? Response.json({ items: [{ id: group, name: 'Forza & Friends', game_count: 6 }], total: 1 })
+    : original(url, init);
+  const groupCard = await handler({ httpMethod: 'GET', queryStringParameters: { username: 'fixture-player', group }, headers: {} });
+  assert.equal(groupCard.statusCode, 200);
+  const groupPng = Buffer.from(groupCard.body, 'base64');
+  assert.equal(groupPng.readUInt32BE(16), 1200);
+  assert.equal(groupPng.readUInt32BE(20), 630);
+  await writeFile(join(artifacts, 'group.png'), groupPng);
+  globalThis.fetch = original;
   const comparison = await handler({ httpMethod: 'GET', queryStringParameters: { username: 'fixture-player', compare: 'fixture-opponent' }, headers: {} });
   assert.equal(comparison.statusCode, 200);
   const comparisonPng = Buffer.from(comparison.body, 'base64');

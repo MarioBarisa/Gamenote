@@ -192,6 +192,8 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 }
 
 .collection-nav-link { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px; font-size: 14px; font-weight: 500; }
-.collection-nav-link:hover { color: var(--color-primary); }
+.collection-nav-link[aria-current="page"], .collection-nav-link[aria-selected="true"], .collection-nav-link:hover {
+  color: color-mix(in oklab, var(--color-primary) 80%, var(--color-base-content));
+}
 .collection-nav-link:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .collection-nav-link:disabled { opacity: .4; cursor: not-allowed; }

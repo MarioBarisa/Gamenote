@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile, mkdtemp } from 'node:fs/promises';
@@ -53,6 +54,26 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
+async function checkMarqueeSizes(page) {
+  const mismatches = await page.locator('.hero-marquee-track figure img').evaluateAll(images => {
+    const first = images[0].closest('.game-card');
+    const hero = first.closest('.hero-marquee').getBoundingClientRect();
+    return images.filter(img => {
+      const card = img.closest('.game-card');
+      const frame = img.closest('figure');
+      const style = getComputedStyle(frame);
+      const radius = getComputedStyle(card).borderTopLeftRadius;
+      const poster = img.getBoundingClientRect();
+      return poster.top < hero.top - 1 || poster.bottom > hero.bottom + 1 ||
+        card.offsetWidth !== first.offsetWidth || card.offsetHeight !== first.offsetHeight ||
+        img.offsetWidth !== card.offsetWidth || img.offsetHeight !== images[0].offsetHeight ||
+        getComputedStyle(img).objectFit !== 'cover' || style.overflow !== 'hidden' ||
+        parseFloat(radius) <= 0 || style.borderTopLeftRadius !== radius || style.borderTopRightRadius !== radius;
+    }).map(img => img.alt);
+  });
+  assert.deepEqual(mismatches, [], 'Jednake kartice i zaobljene naslovnice pune širine');
+}
+
 let browser;
 try {
   browser = await chromium.launch({ headless: true });
@@ -100,7 +121,14 @@ try {
       await expect(page.locator('.preview-game').nth(2)).toContainText('Wishlist');
       await expect(page.locator('.preview-game').nth(2)).toContainText('0/5');
       if (enabled) {
-        await expect(page.locator('.hero-marquee img').first()).toHaveAttribute('src', /^\/landing-covers\/\d+\.webp$/);
+        await expect(page.locator('.hero-marquee img').first()).toHaveAttribute('src', /^\/landing-covers\/(?:\d+|demo-(?:tlou|hollow|dokev))\.webp$/);
+        await checkMarqueeSizes(page);
+        const poster = page.locator('.hero-marquee .game-card > figure').first();
+        await expect(poster).toHaveCSS('aspect-ratio', '3 / 4');
+        const cover = await poster.boundingBox();
+        assert.ok(Math.abs(cover.height - cover.width * 4 / 3) < 2);
+        await expect(page.locator('.hero-marquee .game-card .mt-auto').first()).toBeVisible();
+        await expect(page.locator('.hero-marquee hover-tilt')).toHaveCount(0);
         await expect(page.locator('.preview-summary .gamer-card')).toHaveCount(0);
         await page.locator('.preview-details').scrollIntoViewIfNeeded();
         await expect(page.locator('.preview-details .api-game-details')).toContainText('Katalog 134588');
@@ -218,6 +246,39 @@ try {
       if (enabled) await expect(page.locator('.hero-marquee')).toBeVisible();
       await page.screenshot({ path: join(artifacts, `landing-${width}-${enabled ? 'js' : 'static'}.png`), fullPage: true });
     }
+    if (enabled) {
+      for (const [width, height] of [[390, 844], [440, 956], [1366, 768], [1440, 900], [1920, 1080], [2560, 1320]]) {
+        await page.setViewportSize({ width, height });
+        await checkMarqueeSizes(page);
+        if (width >= 1366) {
+          const hero = await page.locator('.hero-marquee').boundingBox();
+          assert.ok(Math.abs(hero.height - (height * 0.85 - 64)) <= 1, 'Karusel ne smije povećati visinu uvoda');
+        }
+        if (width === 440 || width >= 1366) {
+          const intro = await page.locator('#mogucnosti h2').first().evaluate(el => el.getBoundingClientRect().bottom + scrollY);
+          assert.ok(intro <= height, 'Naslov sljedeće sekcije mora biti vidljiv bez pomicanja');
+        }
+      }
+      const tracks = page.locator('.hero-marquee-track');
+      await expect(tracks).toHaveCount(3);
+      for (const title of ['DokeV', 'The Last of Us Part I', 'Hollow Knight']) {
+        await expect(tracks.locator(`img[alt="${title}"]`)).toHaveCount(3);
+      }
+      for (const track of await tracks.all()) {
+        const covered = await track.evaluate(row => {
+          const animation = row.getAnimations()[0];
+          animation.pause();
+          for (const phase of [0, .5, .99999]) {
+            animation.currentTime = animation.effect.getTiming().duration * phase;
+            if (row.firstElementChild.getBoundingClientRect().left > 1 ||
+                row.lastElementChild.getBoundingClientRect().right < innerWidth - 1) return false;
+          }
+          return true;
+        });
+        assert.ok(covered, 'Red mora pokriti cijelu širinu tijekom rotacije');
+      }
+      await page.setViewportSize({ width: 1440, height: 950 });
+    }
     await page.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal(await page.locator('.import-particle').first().evaluate(el => getComputedStyle(el).animationName), 'none');
     if (enabled) await expect(page.locator('.preview-shelf hover-tilt')).toHaveCount(0);
@@ -261,6 +322,7 @@ try {
       assert.notEqual(light, dracula);
       await page.getByRole('link', { name: 'Pročitaj pravila privatnosti' }).click();
       await expect(page).toHaveURL(origin + '/privacy');
+      await expect(page.locator('footer h2.footer-title')).toHaveCount(2);
       await expect(page).toHaveTitle('Pravila privatnosti – Gamenote');
       const language = page.getByLabel('Jezik', { exact: true });
       const originalSelect = await language.elementHandle();
@@ -300,10 +362,13 @@ try {
   await expect(englishPage.getByRole('heading', { name: 'Tvoj gaming dnevnik.' })).toBeVisible();
   await foreign.close();
 
-  for (const id of [...Array.from({ length: 21 }, (_, i) => i + 1), 'demo-hollow', 'demo-dokev', 'demo-tlou']) {
+  for (const id of [...Array.from({ length: 20 }, (_, i) => i + 2), 'demo-hollow', 'demo-dokev', 'demo-tlou']) {
     const response = await fetch(origin + '/landing-covers/' + id + '.webp');
     assert.equal(response.headers.get('content-type'), 'image/webp');
-    assert.equal(Buffer.from(await response.arrayBuffer()).toString('ascii', 8, 12), 'WEBP');
+    const data = Buffer.from(await response.arrayBuffer());
+    assert.equal(data.toString('ascii', 8, 12), 'WEBP');
+    const { width, height } = await sharp(data).metadata();
+    assert.ok(height > width, `Naslovnica ${id} mora biti uspravna`);
   }
   for (const path of ['/robots.txt', '/sitemap.xml', '/social-preview.png']) {
     const response = await fetch(origin + path);

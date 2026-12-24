@@ -29,6 +29,7 @@ export async function checkLoadingSkeletons(browser, origin, artifacts) {
   }
   const game = { id: 'loading-game', user_id: 'user-a', title: 'Učitana igra', platform: 'PC', status: 'backlog', image_url: '/game-placeholder.svg', rating: 5, end_date: '2025-01-02' };
   const secondGame = { ...game, id: 'loading-short-game', title: 'Igra bez ocjene', rating: null, end_date: null };
+  const fan = { id: 'fan', name: 'Avanture', type: 'collection', rating: 5 };
   const group = { id: 'loading-group', user_id: 'user-a', name: 'Učitana grupa', type: 'collection', game_count: 1 };
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
@@ -55,8 +56,13 @@ export async function checkLoadingSkeletons(browser, origin, artifacts) {
       if (single) return route.fulfill({ json: group });
       let rows = [];
       if (table === 'games') rows = [game, secondGame];
-      if (table === 'groups') rows = [group];
+      if (table === 'groups') rows = [group, fan];
       if (table === 'game_groups') rows = [{ id: 'loading-link', group_id: group.id, game_id: game.id, games: game }];
+      if (table === 'game_groups' && !url.searchParams.has('group_id')) {
+        for (const id of [2, 3, 4, 5, 6]) {
+          rows.push({ id: String(id), group_id: fan.id, games: { rating: id - 1, image_url: `/landing-covers/${id}.webp`, background_image: game.image_url } });
+        }
+      }
       return route.fulfill({ json: rows, headers: { 'content-range': rows.length ? `0-${rows.length - 1}/${rows.length}` : '*/0' } });
     }
     if (url.origin === new URL(origin).origin) return route.continue();
@@ -100,9 +106,28 @@ export async function checkLoadingSkeletons(browser, origin, artifacts) {
     }
     await page.screenshot({ path: join(artifacts, 'groups-loading-1440.png') });
     releaseGroups();
-    const privateGroup = page.getByRole('button', { name: `Otvori grupu: ${group.name}`, exact: true });
+    const privateGroup = page.getByRole('button', { name: `Otvori grupu: ${group.name} collection 1 igra`, exact: true });
     await expect(privateGroup.locator('img')).toHaveAttribute('src', game.image_url);
     await expect(groupGrid).toHaveCount(0);
+
+    const fanCard = page.getByRole('button', { name: 'Otvori grupu: Avanture' });
+    const covers = fanCard.locator('.group-poster');
+    await expect(covers).toHaveCount(4);
+    await expect(fanCard).toContainText('5 igara');
+    await expect(privateGroup).toContainText('1 igra');
+    await expect(covers.first()).toHaveAttribute('src', '/landing-covers/6.webp');
+    await covers.first().hover();
+    await expect(covers.first()).toHaveCSS('scale', '1.12');
+    await fanCard.screenshot({ path: join(artifacts, 'group-hover.png') });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(covers.first()).toHaveCSS('scale', 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await covers.first().hover();
+    await expect(covers.first()).toHaveCSS('scale', 'none');
+    await expect(covers.first()).toHaveCSS('width', '78px');
+    await fanCard.screenshot({ path: join(artifacts, 'group-mobile.png') });
+    await page.setViewportSize({ width: 1440, height: 1000 });
 
     const releaseDetail = hold('group-detail');
     await navigate(`/groups/${group.id}`);
@@ -119,12 +144,25 @@ export async function checkLoadingSkeletons(browser, origin, artifacts) {
       await page.setViewportSize({ width, height: 1000 });
       await checkRows(publicGrid, columns);
       const card = await page.locator('.gamercard-skeleton').boundingBox();
-      const ratio = width === 320 ? 600 / 880 : 960 / 600;
+      const ratio = width === 320 ? 600 / 540 : 960 / 600;
       assert.ok(Math.abs(card.width / card.height - ratio) < 0.02);
       await page.screenshot({ path: join(artifacts, `public-library-loading-${width}.png`) });
     }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => {
+      window.firstCardViewBox = new Promise(resolve => {
+        function measure() {
+          const svg = document.querySelector('.public-library .gamer-card > svg');
+          if (svg) resolve(svg.getAttribute('viewBox'));
+          else requestAnimationFrame(measure);
+        }
+        requestAnimationFrame(measure);
+      });
+    });
     releaseHeader();
     await expect(page.locator('.gamer-card')).toBeVisible();
+    assert.equal(await page.evaluate(() => window.firstCardViewBox), '0 0 600 540');
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await checkRows(publicGrid, 6);
     await expect(page.getByRole('navigation', { name: 'Podijeljena zbirka' })).toBeVisible();
     await expect(page.getByRole('group', { name: 'Filteri statusa' })).toBeVisible();
@@ -165,6 +203,25 @@ export async function checkLoadingSkeletons(browser, origin, artifacts) {
     for (const [width, , minimum] of groupSizes) {
       await page.setViewportSize({ width, height: 1000 });
       const cardWidth = await groupDialog.locator('.game-card').evaluate(card => card.offsetWidth);
+      const box = await groupDialog.locator('.modal-box').boundingBox();
+      assert.ok(box.y >= 24 && box.y + box.height <= 976);
+      const content = groupDialog.locator('.group-content');
+      assert.ok(await content.evaluate(el => el.scrollWidth <= el.clientWidth));
+      if (width < 640) {
+        const close = groupDialog.locator('header button');
+        await expect.poll(async () => {
+          const { width, height } = await close.boundingBox();
+          return Math.min(width, height);
+        }).toBeGreaterThanOrEqual(44);
+        await expect(close.locator('span')).toHaveCSS('width', '28px');
+        await expect(close.locator('span')).toHaveCSS('height', '28px');
+        const card = await groupDialog.locator('.game-card').boundingBox();
+        assert.ok(card.height < 440);
+      } else {
+        await groupDialog.locator('.game-card').hover();
+        const card = await groupDialog.locator('.game-card').boundingBox();
+        assert.ok(card.y + card.height < box.y + box.height);
+      }
       assert.ok(cardWidth >= minimum);
       assert.ok(Math.abs(cardWidth - skeletonWidths.get(width)) <= 8);
     }

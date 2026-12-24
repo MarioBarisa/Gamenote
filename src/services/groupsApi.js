@@ -60,6 +60,12 @@ export async function listGameGroups(gameId, userId) {
   return fetchUserRows(supabase, 'game_groups', userId, { columns: '*, groups:group_id(*)', filter: query => query.eq('game_id', gameId) });
 }
 
+export async function addGamesToGroup(userId, groupId, gameIds) {
+  const links = gameIds.map(game_id => ({ user_id: userId, group_id: groupId, game_id }));
+  const { error } = await supabase.from('game_groups').insert(links);
+  if (error) throw error;
+}
+
 export async function addGameToGroup({ user_id, group_id, game_id }) {
   const { data, error } = await supabase
     .from('game_groups')

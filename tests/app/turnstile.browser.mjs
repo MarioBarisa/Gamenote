@@ -22,7 +22,7 @@ export async function mockTurnstile(context, { automatic = true, failFirstLoad =
       let removedOptions;
       const widgets = new Map();
       const control = window.turnstileFixture = {
-        actions: [], appearances: [], sizes: [], languages: [], resizeErrors: [], resets: 0,
+        actions: [], siteKeys: [], appearances: [], sizes: [], languages: [], resizeErrors: [], resets: 0,
         activeWidgets: () => widgets.size,
         bounds() {
           return [...widgets.values()].at(-1)?.frame.getBoundingClientRect();
@@ -42,6 +42,7 @@ export async function mockTurnstile(context, { automatic = true, failFirstLoad =
       window.turnstile = {
         render(container, options) {
           control.actions.push(options.action);
+          control.siteKeys.push(options.sitekey);
           control.appearances.push(options.appearance);
           control.sizes.push(options.size);
           control.languages.push(options.language);
@@ -218,6 +219,7 @@ export async function checkWebAuth(browser, origin, deviceOptions = {}) {
     await page.evaluate(() => window.turnstileFixture.emit('callback'));
     await expect(submit).toBeEnabled();
     await page.setViewportSize({ width: 320, height: 900 });
+    assert.equal(await page.evaluate(() => window.turnstileFixture.siteKeys[0]), '1x00000000000000000000AA');
     await expect.poll(() => page.evaluate(() => window.turnstileFixture.sizes)).toEqual(['flexible', 'compact']);
     await checkWidgetLayout(form, 'compact');
     assert.equal(await page.evaluate(() => window.turnstileFixture.activeWidgets()), 1);

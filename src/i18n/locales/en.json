@@ -316,6 +316,9 @@
     "loadingGamercard": "Loading gamercard…"
   },
   "groupCard": {
+    "oneGame": "{0} game",
+    "fewGames": "{0} games",
+    "otherGames": "{0} games",
     "openGroup": "Open group: {0}"
   },
   "importerGameFields": {
@@ -471,6 +474,12 @@
     "statusFilters": "Status filters"
   },
   "libraryToolbar": {
+    "shortNameAZ": "Name A–Z",
+    "shortNameZA": "Name Z–A",
+    "shortRatingDesc": "Rating ↓",
+    "shortRatingAsc": "Rating ↑",
+    "shortHours": "Hours ↓",
+    "shortNewest": "Newest",
     "sortGames": "Sort games",
     "nameAZ": "Name (A–Z)",
     "nameZA": "Name (Z–A)",
@@ -932,6 +941,7 @@
     "viewTheSharedGameOn": "View the shared game on Gamenote.",
     "comparisonDescription": "Compare the Gamenote libraries of {'@'}{0} and {'@'}{1}.",
     "yourPersonalGameLibraryOn": "Your personal game library on Gamenote.",
+    "sharedGroupDescription": "View the group in {'@'}{0}'s library on Gamenote.",
     "sharedLibraryDescription": "View {'@'}{0}'s library on Gamenote."
   },
   "steamService": {
@@ -1065,6 +1075,13 @@
     "couldntLoadTheGamesTry": "Couldn't load the games. Try again."
   },
   "groupDetails": {
+    "dateAdded": "Date added",
+    "shareError": "Could not share the group. Try again.",
+    "shareAgain": "The link is ready. Press “Share group” again.",
+    "shareGroup": "Share group",
+    "sharingOff": "Group sharing is off. Open “Share Gamenote” in your profile and select “Games and groups” or “All”.",
+    "findGame": "Search by title or platform",
+    "selectMatches": "Select all shown ({0})",
     "groupNotFound": "Group not found.",
     "renameGroup": "Rename group",
     "groupRating": "Group rating",

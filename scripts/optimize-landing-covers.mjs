@@ -29,17 +29,13 @@ for (const [id, url] of Object.entries(sources)) {
     input = Buffer.from(await response.arrayBuffer());
   }
   const image = sharp(input).rotate();
-  const { width, height } = await image.metadata();
   if (id.startsWith('demo-') || id === '1') {
     const name = id === '1' ? 'demo-hollow' : id;
-    await image.clone().resize({ width: 440, withoutEnlargement: true })
+    await image.resize({ width: 440, withoutEnlargement: true })
       .webp({ quality: 91 }).toFile(join(output, name + '.webp'));
+    continue;
   }
-  if (id.startsWith('demo-')) continue;
 
-  // Marquee prikazuje samo sredinu naslovnice.
-  const strip = Math.ceil(width / 2);
-  await image.extract({ left: 0, top: Math.floor((height - strip) / 2), width, height: strip })
-    .resize({ width: 416, withoutEnlargement: true })
-    .webp({ quality: 85 }).toFile(join(output, id + '.webp'));
+  await image.resize({ width: 320, withoutEnlargement: true })
+    .webp({ quality: 80 }).toFile(join(output, id + '.webp'));
 }

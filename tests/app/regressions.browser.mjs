@@ -110,6 +110,9 @@ try {
     },
   ];
   let writes = [];
+  let groupScope = 'none';
+  let delayShare;
+  let rejectGroupInsert = false;
   let insertNumber = 0;
   let failSecondInsert = false;
   let emptyInsert = false;
@@ -194,11 +197,13 @@ try {
             },
           });
         }
+        if (table === 'library_shares' && delayShare) await delayShare;
+        if (table === 'library_shares') return route.fulfill({ json: { username: 'player-a', share_scope: groupScope } });
         if (table === 'groups') {
           const id = url.searchParams.get('id')?.replace('eq.', '');
           return route.fulfill({
             json: id
-              ? { id, name: 'Group ' + id, rating: 4 }
+              ? { id, user_id: 'user-a', name: 'Group ' + id, rating: 4 }
               : [{ id: 'g1', name: 'Group g1' }],
           });
         }
@@ -218,6 +223,7 @@ try {
       }
       const data = req.postDataJSON();
       writes.push({ method: req.method(), table, data });
+      if (table === 'game_groups' && rejectGroupInsert) return route.fulfill({ status: 409, json: { code: '23505' } });
       if (req.method() === 'PATCH') {
         if (table === 'games' && gameSaveResult === 'error') return route.fulfill({ status: 400, json: { message: 'Testna greška spremanja' } });
         if (table === 'games' && gameSaveResult === 'empty') return route.fulfill({ json: [] });
@@ -711,10 +717,143 @@ try {
     total: saved.progress_total,
     legacyPercent: saved.achievement_percent,
   });
+  Object.assign(saved, { status: 'playing', rating: 1, play_time: 2, created_at: '2024-01-01' });
+  rows.push({ ...base, id: 'legacy-group', title: 'Legacy Group Game', status: null, currently_playing: true, end_date: null });
+  rows.push({ ...base, id: 'group-extra', title: 'Puzzle Extra', platform: 'PlayStation 5', status: 'paused', rating: 5, play_time: 80, created_at: '2025-01-01' });
   await navigate('/groups/g1');
   await page.waitForFunction(() => window.auditView()?.group?.id === 'g1');
   await expect(page).toHaveTitle('Group g1');
+  const shelf = page.locator('.poster-shelf');
+  await page.evaluate(() => {
+    const view = window.auditView();
+    window.originalLinks = view.groupGames;
+    view.group.name = 'Forza';
+    view.group.type = 'franchise';
+    view.groupGames = [3, 5, 6].map(id => ({
+      id, games: { id, title: 'Game ' + id, image_url: '/landing-covers/' + id + '.webp', rating: 5, play_time: 60 }
+    }));
+  });
+  await expect(shelf.locator('img')).toHaveCount(3);
+  const originalViewport = page.viewportSize();
+  for (const width of [320, 440, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const actions = page.locator('.group-actions button');
+    await expect(actions).toHaveCount(2);
+    const add = await actions.first().boundingBox();
+    const share = await actions.last().boundingBox();
+    assert.ok(Math.abs(add.y - share.y) < 1 && share.x + share.width <= width);
+    const covers = await shelf.locator('img').evaluateAll(images => images.map(image => image.getBoundingClientRect()));
+    assert.ok(covers.every(cover => cover.left >= 0 && cover.right <= width));
+    const heading = await page.getByRole('heading', { name: 'Forza', exact: true }).boundingBox();
+    if (width >= 1024) assert.ok(heading.x + heading.width < covers[0].left);
+    else assert.ok(heading.y > covers[1].bottom);
+    await page.locator('.group-details .card').first().screenshot({ path: join(cardArtifacts, 'group-header-' + width + '.png') });
+  }
+  await page.setViewportSize(originalViewport);
+  await page.evaluate(() => {
+    const view = window.auditView();
+    view.groupGames = window.originalLinks;
+    view.group.name = 'Group g1';
+    delete window.originalLinks;
+  });
+  const shareGroup = page.getByRole('button', { name: 'Podijeli grupu' });
+  await page.evaluate(() => {
+    window.groupLinks = [];
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async ({ url }) => window.groupLinks.push(url) });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async url => window.groupLinks.push('copy:' + url) } });
+  });
+  const expectedLinks = [];
+  const groupUrl = 'https://gamenote.eu/player-a?tab=groups&group=g1';
+  for (const scope of ['none', 'library', 'all', 'none']) {
+    groupScope = scope;
+    await shareGroup.click();
+    await expect(shareGroup).toBeEnabled();
+    if (scope === 'none') await expect(page.getByText(/Dijeljenje grupa je isključeno/)).toBeVisible();
+    else expectedLinks.push(groupUrl);
+    assert.deepEqual(await page.evaluate(() => window.groupLinks), expectedLinks);
+  }
+  groupScope = 'library';
+  await page.evaluate(() => Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { isActive: false } }));
+  await shareGroup.click();
+  await expect(page.getByText(/Poveznica je spremna/)).toBeVisible();
+  assert.deepEqual(await page.evaluate(() => window.groupLinks), expectedLinks);
+  await page.evaluate(() => { delete navigator.userActivation; });
+  groupScope = 'none';
+  await shareGroup.click();
+  await expect(page.getByText(/Dijeljenje grupa je isključeno/)).toBeVisible();
+  assert.deepEqual(await page.evaluate(() => window.groupLinks), expectedLinks);
+  groupScope = 'library';
+  await shareGroup.click();
+  await expect(shareGroup).toBeEnabled();
+  expectedLinks.push(groupUrl);
+  assert.deepEqual(await page.evaluate(() => window.groupLinks), expectedLinks);
+  await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: async () => { throw new DOMException('', 'AbortError'); } }));
+  await shareGroup.click();
+  await expect(shareGroup).toBeEnabled();
+  await page.evaluate(() => { delete navigator.share; });
+  await shareGroup.click();
+  await expect(page.getByText('Poveznica je kopirana.')).toBeVisible();
+  assert.deepEqual(await page.evaluate(() => window.groupLinks), [...expectedLinks, 'copy:' + groupUrl]);
+  await page.evaluate(() => { delete navigator.clipboard; });
+  await page.getByRole('button', { name: 'Dodaj igre', exact: true }).click();
+  const addModal = page.getByRole('dialog', { name: 'Dodaj igre u grupu' });
+  const findGame = addModal.getByRole('searchbox');
+  const platformFilter = addModal.getByLabel('Platforma', { exact: true });
+  const statusFilter = addModal.getByLabel('Status', { exact: true });
+  await statusFilter.selectOption('playing');
+  await expect(addModal.locator('li').filter({ hasText: 'Legacy Group Game' })).toContainText('Playing');
+  await platformFilter.selectOption('PlayStation 5');
+  await statusFilter.selectOption('paused');
+  await expect(statusFilter).toHaveClass(/text-warning/);
+  await expect(addModal.locator('li')).toHaveCount(1);
+  await expect(addModal.locator('li')).toContainText('Puzzle Extra');
+  await platformFilter.selectOption('');
+  await statusFilter.selectOption('');
+  await expect(statusFilter).not.toHaveClass(/text-warning/);
+  for (const name of ['Vrijeme igranja', 'Ocjena', 'Datum dodavanja']) {
+    const sort = addModal.getByRole('button', { name, exact: true });
+    await sort.click();
+    const titles = () => addModal.locator('li .font-semibold').allTextContents();
+    const descending = await titles();
+    assert.ok(descending.indexOf('Puzzle Extra') < descending.indexOf('Game B'));
+    await sort.click();
+    const ascending = await titles();
+    assert.ok(ascending.indexOf('Puzzle Extra') > ascending.indexOf('Game B'));
+    await sort.click();
+  }
+  await findGame.fill('Puzzle PlayStation');
+  await findGame.press('Enter');
+  await expect(findGame).toHaveValue('');
+  await expect(addModal.getByRole('checkbox', { name: /Odaberi sve prikazane/ })).toHaveJSProperty('indeterminate', true);
+  await findGame.fill('Game B');
+  const matching = addModal.getByRole('checkbox', { name: 'Odaberi sve prikazane (1)' });
+  await expect(matching).toHaveJSProperty('indeterminate', false);
+  await matching.check();
+  await matching.uncheck();
+  await expect(addModal.getByRole('button', { name: 'Dodaj (1)' })).toBeEnabled();
+  await matching.check();
+  const submitGroup = addModal.getByRole('button', { name: 'Dodaj (2)' });
+  rejectGroupInsert = true;
+  await submitGroup.click();
+  await expect(addModal.getByRole('alert')).toBeVisible();
+  await expect(findGame).toHaveValue('Game B');
+  rejectGroupInsert = false;
+  await submitGroup.click();
+  await expect(addModal).toBeHidden();
+  assert.deepEqual(writes.at(-1).data, ['group-extra', 'b'].map(game_id => ({ user_id: 'user-a', group_id: 'g1', game_id })));
+  rows.splice(-2);
+  let releaseShare;
+  delayShare = new Promise(resolve => { releaseShare = resolve; });
+  await page.evaluate(() => Object.defineProperty(navigator, 'share', { configurable: true, value: async ({ url }) => window.groupLinks.push(url) }));
+  const pendingShare = page.waitForRequest(request => request.url().includes('/rest/v1/library_shares'));
+  await shareGroup.click();
+  await pendingShare;
+  const abortedShare = page.waitForEvent('requestfailed', request => request.url().includes('/rest/v1/library_shares'));
   await navigate('/groups/g2');
+  await abortedShare;
+  releaseShare();
+  delayShare = null;
+  assert.deepEqual(await page.evaluate(() => window.groupLinks), [...expectedLinks, 'copy:' + groupUrl]);
   await expect
     .poll(() =>
       page.evaluate(() => window.auditRouter.currentRoute.value.params.id),

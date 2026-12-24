@@ -100,8 +100,11 @@ function steamDevServer(env) {
 
 function webAuthDevServer(env) {
   const require = createRequire(import.meta.url);
-  const { createHandler, MAX_BODY_BYTES } = require('./netlify/functions/web-auth.js');
-  const handler = createHandler(env);
+  // Osvježi handler pri ponovnom pokretanju Vitea.
+  const authPath = require.resolve('./netlify/functions/web-auth.js');
+  delete require.cache[authPath];
+  const { createHandler, MAX_BODY_BYTES } = require(authPath);
+  const handler = createHandler(env, fetch, { localDev: true });
   return {
     name: 'web-auth-dev-server',
     configureServer(server) {
@@ -192,11 +195,16 @@ function libraryCardDevServer(env) {
     name: 'library-card-dev-server',
     configureServer(server) {
       server.middlewares.use('/.netlify/functions/library-card', async (req, res) => {
-        const username = new URL(req.url, 'http://localhost').searchParams.get('username');
-        const result = await libraryCard(req.method, username, {
+        const { searchParams } = new URL(req.url, 'http://localhost');
+        const result = await libraryCard(req.method, searchParams.get('username'), {
           env, ip: req.socket.remoteAddress,
-          compare: new URL(req.url, 'http://localhost').searchParams.get('compare'),
-          metadata: new URL(req.url, 'http://localhost').searchParams.get('format') === 'metadata',
+          group: searchParams.get('group'),
+          compare: searchParams.get('compare'),
+          metadata: searchParams.get('format') === 'metadata',
+          renderGroup: async (username, name, count) => {
+            const renderer = await server.ssrLoadModule('/scripts/render-library-card.js');
+            return renderer.renderGroupCard(username, name, count);
+          },
           render: async (header, avatar) => {
             const renderer = await server.ssrLoadModule('/scripts/render-library-card.js');
             return renderer.renderLibraryCard(header, avatar);
