@@ -1,5 +1,5 @@
 <template>
-        <div class="library-toolbar flex flex-col md:flex-row justify-between items-start md:items-center gap-4 w-full bg-base-200 p-4 rounded-box shadow-sm">
+        <div :class="{ 'compact-sort': compactSort }" class="library-toolbar flex flex-col md:flex-row justify-between items-start md:items-center gap-4 w-full bg-base-200 p-4 rounded-box shadow-sm">
           
           <div class="flex items-center gap-3 w-full md:w-auto" :class="$slots.controls ? 'flex-wrap md:flex-1 min-w-0' : 'flex-col sm:flex-row sm:flex-wrap min-w-0'">
             <div class="relative w-full sm:w-60" :class="{ 'xl:w-80': $slots.controls }">
@@ -17,7 +17,7 @@
             
             <select class="select select-bordered sm:hidden" :class="$slots.controls ? 'flex-1 min-w-0 w-auto' : 'w-full'" :aria-label="$t('libraryToolbar.sortGames')"
               :value="sortValue" @change="selectSort($event.target.value)">
-              <option v-for="(label, value) in sorts" :key="value" :value="value">{{ $t(label) }}</option>
+              <option v-for="(label, value) in sorts" :key="value" :value="value">{{ $t(compactSort ? shortSorts[value] : label) }}</option>
             </select>
             <details ref="sortDropdown" class="dropdown dropdown-bottom sm:dropdown-end hidden sm:block w-full sm:w-auto">
               <summary class="btn btn-outline btn-sm sm:btn-md w-full sm:w-auto">
@@ -44,7 +44,7 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue';
 import { useDropdown } from '../composables/useDropdown.js';
-defineProps({ modelValue: { type: String, default: '' }, sortValue: { type: String, default: 'title:asc' }, placeholder: { type: String, default: '' } });
+defineProps({ compactSort: Boolean, modelValue: { type: String, default: '' }, sortValue: { type: String, default: 'title:asc' }, placeholder: { type: String, default: '' } });
 const emit = defineEmits(['update:modelValue', 'sort']);
 const { dropdown: sortDropdown, close: closeSort } = useDropdown();
 const sorts = {
@@ -54,6 +54,14 @@ const sorts = {
   'rating:asc': 'libraryToolbar.ratingLowest',
   'play_time:desc': 'libraryToolbar.playtimeMost',
   'created_at:desc': 'libraryToolbar.recentlyAdded'
+};
+const shortSorts = {
+  'title:asc': 'libraryToolbar.shortNameAZ',
+  'title:desc': 'libraryToolbar.shortNameZA',
+  'rating:desc': 'libraryToolbar.shortRatingDesc',
+  'rating:asc': 'libraryToolbar.shortRatingAsc',
+  'play_time:desc': 'libraryToolbar.shortHours',
+  'created_at:desc': 'libraryToolbar.shortNewest'
 };
 const search = ref(null);
 function clear() {
@@ -75,3 +83,26 @@ function selectSort(value) {
   sortDropdown.value?.querySelector('summary')?.focus();
 }
 </script>
+
+<style scoped>
+@media (width < 40rem) {
+  .compact-sort { padding-inline: clamp(0.375rem, 3vw - 0.225rem, 1rem); }
+  .compact-sort > div:first-child { column-gap: 0.25rem; }
+  .compact-sort :deep(select[data-status]) { flex-grow: 1.45; }
+  .library-toolbar :deep(select) {
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 49%, var(--color-base-content) 50%), linear-gradient(135deg, var(--color-base-content) 50%, transparent 51%);
+    background-position: right 0.85rem center, right 0.55rem center;
+    background-size: 0.3rem 0.3rem;
+    background-repeat: no-repeat;
+    padding-inline: 0.375rem 1.375rem;
+    font-size: clamp(0.75rem, 3.5vw, 0.875rem);
+    text-overflow: ellipsis;
+  }
+  .compact-sort :deep(select) {
+    font-size: 0.75rem;
+    padding-inline: 0.25rem 1.125rem;
+    background-position: right 0.65rem center, right 0.35rem center;
+  }
+}
+</style>

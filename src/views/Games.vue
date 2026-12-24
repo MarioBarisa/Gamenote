@@ -74,22 +74,23 @@
 
         <!-- Filter Tabs -->
         <div class="library-status-actions flex flex-col-reverse lg:flex-row lg:items-start gap-3 min-w-0">
-          <LibraryStatusFilters :counts="loading ? undefined : counts" class="min-w-0 lg:flex-1" :model-value="activeFilter" ratings @update:model-value="filterGames" />
+          <LibraryStatusFilters :counts="loading ? undefined : counts" class="hidden sm:block min-w-0 lg:flex-1" :model-value="activeFilter" ratings @update:model-value="filterGames" />
           <div class="shrink-0"><LibraryShareButton /></div>
         </div>
 
         <!-- Toolbar -->
-        <LibraryToolbar :placeholder="$t('ux.find')" v-model="searchQuery" :sort-value="sortField + ':' + sortOrder" @sort="changeSort">
+        <LibraryToolbar compact-sort :placeholder="$t('ux.find')" v-model="searchQuery" :sort-value="sortField + ':' + sortOrder" @sort="changeSort">
           <template #controls>
-            <select v-if="platforms.length" v-model="platform" class="select select-bordered w-full sm:w-auto sm:max-w-48" :aria-label="$t('common.platform')">
-              <option value="">{{ $t('ux.allPlatforms') }}</option>
+            <LibraryStatusFilters mobile-select ratings :counts="loading ? undefined : counts" :model-value="activeFilter" @update:model-value="filterGames" />
+            <select v-if="platforms.length" v-model="platform" class="select select-bordered max-sm:flex-1 min-w-0 w-auto sm:max-w-48" :aria-label="$t('common.platform')">
+              <option value="">{{ platformLabel }}</option>
               <option v-for="item in platforms" :key="item">{{ item }}</option>
             </select>
           </template>
           <div class="library-toolbar-actions flex items-center gap-3 w-full md:w-auto">
             <TcgShareToggle class="btn-sm sm:btn-md" :model-value="themeStore.tcgMode" @update:model-value="themeStore.setTcgMode($event)" />
-          <router-link to="/add-game" class="btn btn-primary btn-sm sm:btn-md flex-1 md:flex-none shadow">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <router-link to="/add-game" class="btn btn-primary btn-sm sm:btn-md flex-1 md:flex-none shadow max-sm:px-2 max-sm:gap-1">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 sm:mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
             </svg>
             {{ $t('common.addToGamenote') }}
@@ -177,6 +178,7 @@ import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router';
 import { useUserStore } from '../stores/user';
 import { useCardSizeStore } from '../stores/cardSize';
 import { useThemeStore } from '../stores/theme';
+import { useCompactLabel } from '../composables/useStatusPlaceholder.js';
 import { useLibraryUiStore } from '../stores/libraryUi';
 import { useGamesApi } from '../services/gamesApi';
 import { supabase } from '../supabase';
@@ -283,6 +285,7 @@ export default {
       libraryUiStore.saveViewState({ filter });
     };
 
+    const platformLabel = useCompactLabel('common.platform', 'ux.allPlatforms');
     const platform = ref(libraryUiStore.platform);
     const platforms = computed(() => [...new Set(games.value.map(game => game.platform).filter(Boolean))].sort());
     const counts = computed(() => {
@@ -474,7 +477,7 @@ export default {
       isApiGame,
       sortField,
       sortOrder,
-      platform, platforms, counts, clearFilters, fetchGames,
+      platformLabel, platform, platforms, counts, clearFilters, fetchGames,
       activeFilter,
       filteredGames,
       visibleGames,

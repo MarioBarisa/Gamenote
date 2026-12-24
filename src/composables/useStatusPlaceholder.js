@@ -2,6 +2,10 @@ import { t } from '../i18n/index.js';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 
 export function useStatusPlaceholder() {
+  return useCompactLabel('common.choose', 'useStatusPlaceholder.chooseAStatus');
+}
+
+export function useCompactLabel(shortKey, fullKey) {
   const compact = ref(false);
   let media;
 
@@ -16,5 +20,5 @@ export function useStatusPlaceholder() {
   });
   onUnmounted(() => media?.removeEventListener('change', update));
 
-  return computed(() => compact.value ? t('common.choose') : t('useStatusPlaceholder.chooseAStatus'));
+  return computed(() => t(compact.value ? shortKey : fullKey));
 }
