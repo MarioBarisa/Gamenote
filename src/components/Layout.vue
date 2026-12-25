@@ -5,9 +5,9 @@
       <div class="container mx-auto px-2 sm:px-4">
         <div class="navbar py-2 sm:py-3">
           <div class="navbar-start">
-            <router-link to="/" class="group flex items-center rounded-lg px-2 py-1 sm:px-3" :aria-label="$t('common.gamenoteHome')">
+            <LogoSurprise header class="group flex items-center rounded-lg px-2 py-1 sm:px-3">
               <GamenoteLogo class="h-8 sm:h-9 w-auto text-base-content transition-colors duration-200 group-hover:text-[#E44423]" />
-            </router-link>
+            </LogoSurprise>
           </div>
 
           <nav class="navbar-center hidden lg:flex" :aria-label="$t('layout.mainNavigation')">
@@ -168,10 +168,10 @@
     <div :class="['sm:mt-8', isLoggedIn ? 'pb-28 lg:pb-0' : '']">
       <footer class="footer sm:footer-horizontal bg-base-200 text-base-content gap-x-8 gap-y-4 px-5 py-4 sm:gap-y-5 sm:px-10 sm:py-6 border-t border-base-300">
         <aside class="gap-2.5 sm:gap-2">
-          <FooterLogo>
+          <LogoSurprise>
             <img :src="footerBannerUrl" width="3697" height="722" loading="lazy" decoding="async" class="hidden sm:block h-10 w-auto" alt="Gamenote" />
             <img :src="footerBannerUrl" width="3697" height="722" loading="lazy" decoding="async" class="sm:hidden w-3/4 max-w-56 h-auto" alt="Gamenote" />
-          </FooterLogo>
+          </LogoSurprise>
           <p class="text-xs sm:text-sm text-base-content/70 max-w-xs">
             {{ $t('layout.yourGamingJournal') }}
             <br />{{ $t('layout.trackRateAndShare') }}
@@ -237,7 +237,7 @@
 </template>
 
 <script>
-import FooterLogo from './FooterLogo.vue';
+import LogoSurprise from './LogoSurprise.vue';
 import PageActions from './PageActions.vue';
 import { t } from '../i18n/index.js';
 import { useDropdown } from '../composables/useDropdown.js';
@@ -257,7 +257,7 @@ import bannerDarkUrl from '../assets/newAssets/GamenoteBannerDarkMode.webp';
 const GameMoments = defineAsyncComponent(() => import('./GameMoments.vue'));
 
 export default {
-  components: { FooterLogo, GameMoments, PageActions, AppModal, CollectionNavIcon, GamenoteLogo, ProfileAvatar, KoFiBadge, LanguageSwitcher },
+  components: { LogoSurprise, GameMoments, PageActions, AppModal, CollectionNavIcon, GamenoteLogo, ProfileAvatar, KoFiBadge, LanguageSwitcher },
   setup() {
     const userStore = useUserStore();
     const themeStore = useThemeStore();

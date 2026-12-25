@@ -13,8 +13,9 @@
 
     <div class="hero-content text-center flex-col relative z-10">
         
-        <GamenoteBanner
-             class="w-64 sm:w-80 md:w-96 max-w-full h-auto object-contain drop-shadow-2xl" />
+        <LogoSurprise hero class="w-64 sm:w-80 md:w-96 max-w-full">
+          <GamenoteBanner class="w-full h-auto object-contain drop-shadow-2xl" />
+        </LogoSurprise>
              
         <div class="max-w-3xl mt-4">
           <h1 class="text-4xl md:text-6xl font-extrabold text-base-content mb-6">{{ $t('landingView.yourGamingJournal') }}<span class="text-[#F9461F]">.</span></h1>
@@ -89,6 +90,7 @@
 
 <script setup>
 import { ref, onMounted, defineAsyncComponent } from 'vue'
+import LogoSurprise from '../components/LogoSurprise.vue'
 import GamenoteBanner from '../components/GamenoteBanner.vue'
 import LandingPreview from '../components/LandingPreview.vue'
 

@@ -101,11 +101,24 @@ try {
       await expect(page.locator('.hero-content')).not.toContainText('Steam');
       if (enabled) {
         const logo = page.locator('.hero-content img[alt="Gamenote"]');
+        if (width === 320) {
+          const hello = page.locator('.hero-content .hello');
+          await logo.click({ clickCount: 2 });
+          await expect(hello).toHaveCount(0);
+          await expect(page.locator('.hero-content .hint')).toBeVisible();
+          await logo.click();
+          await expect(hello).toBeVisible();
+          await expect(hello.locator('.hand')).toHaveJSProperty('naturalWidth', 256);
+          const box = await hello.boundingBox();
+          assert.ok(box.y >= 0 && box.x + box.width <= width);
+          await expect(hello).toHaveCount(0);
+        }
         const before = await logo.boundingBox();
         await logo.hover();
         const after = await logo.boundingBox();
         assert.ok(Math.abs(after.width - before.width) < .1);
         assert.ok(Math.abs(after.height - before.height) < .1);
+        assert.ok(after.width <= (width >= 768 ? 384 : 256));
       }
 
       await expect(page.locator('.preview-game')).toHaveCount(3);

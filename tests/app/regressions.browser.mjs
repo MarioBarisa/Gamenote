@@ -1062,10 +1062,13 @@ try {
     await navigate(path);
     await page.waitForLoadState('networkidle');
   }
+  await page.locator('header .navbar-start a').first().click({ clickCount: 3 });
+  await expect(page.locator('header .hello')).toBeVisible();
   const logo = page.locator('footer aside a').first();
   const sticker = page.getByText('Lea was here!', { exact: true });
   await expect(sticker).toHaveCount(0);
   await logo.click({ clickCount: 4 });
+  await expect(page.locator('footer .hint')).toBeVisible();
   await expect(sticker).toHaveCount(0);
   await logo.click();
   await expect(sticker).toBeVisible();
