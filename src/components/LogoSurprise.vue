@@ -26,7 +26,7 @@
 </template>
 
 <script setup>
-import { ref, onUnmounted } from 'vue';
+import { ref, watch, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 
 defineOptions({ inheritAttrs: false });
@@ -43,6 +43,8 @@ function reset() {
   clearTimeout(timer);
   taps.value = 0;
 }
+
+watch(router.currentRoute, reset);
 
 function tap(event) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;

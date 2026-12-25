@@ -664,7 +664,11 @@ try {
   await page.evaluate(async () => {
     const { moments } = await import('/src/services/gameMoments.js');
     window.savedMoments = [];
-    moments.addEventListener('saved', event => window.savedMoments.push(event.detail.changes.map(change => change.game.id)));
+    moments.addEventListener('saved', event => {
+      const changes = event.detail.changes;
+      window.savedMoments.push(changes.map(change => change.game.id));
+      window.lastTransition = changes.map(({ previous, game }) => [previous?.status, game.status]);
+    });
   });
   for (const result of ['error', 'empty']) {
     gameSaveResult = result;
@@ -710,12 +714,14 @@ try {
   findings.push({ fixed: 'game-change-resets-empty-fields', form: carried });
   await page.evaluate(async () => {
     const v = window.auditView();
+    v.editForm.status = 'playing';
     v.editForm.progress_mode = 'trophies_psn';
     v.editForm.progress_value = 4;
     v.editForm.progress_total = 4;
     await v.saveGame();
   });
   const saved = rows.find((r) => r.id === 'b');
+  assert.deepEqual(await page.evaluate(() => window.lastTransition), [['wishlist', 'playing']]);
   assert.equal(saved.achievement_percent, 100);
   assert.equal(saved.progress_value, 4);
   findings.push({
@@ -1076,14 +1082,21 @@ try {
     await navigate(path);
     await page.waitForLoadState('networkidle');
   }
-  const footerLink = page.locator('footer aside a').first();
-  await footerLink.click();
+  const headerLogo = page.locator('header .navbar-start a').first();
+  const logo = page.locator('footer aside a').first();
+  await headerLogo.click();
+  await navigate('/groups');
+  await page.waitForTimeout(550);
+  assert.equal(await page.evaluate(() => location.pathname), '/groups');
+  await headerLogo.click();
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/');
+  await navigate('/add-game');
+  await logo.click();
   await page.keyboard.press('Tab');
   await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/');
   await navigate('/add-game');
-  await page.locator('header .navbar-start a').first().click({ clickCount: 3 });
+  await headerLogo.click({ clickCount: 3 });
   await expect(page.locator('header .hello')).toBeVisible();
-  const logo = page.locator('footer aside a').first();
   const sticker = page.getByText('Lea was here!', { exact: true });
   await expect(sticker).toHaveCount(0);
   await logo.click({ clickCount: 4 });
@@ -1100,7 +1113,17 @@ try {
   await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/');
   await expect(sticker).toHaveCount(0, { timeout: 5000 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await logo.evaluate(link => {
+    window.logoAnimations = 0;
+    const animate = link.animate.bind(link);
+    link.animate = (...args) => {
+      window.logoAnimations++;
+      return animate(...args);
+    };
+  });
   await logo.click({ clickCount: 5 });
+  assert.equal(await page.evaluate(() => window.logoAnimations), 0);
+  await logo.evaluate(link => { delete link.animate; });
   await expect(sticker).toBeVisible();
   await expect(page.locator('.ride img')).toBeHidden();
   await expect(sticker).toHaveCSS('animation-name', 'none');
