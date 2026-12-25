@@ -1,7 +1,7 @@
 <template>
   <component v-bind="$attrs" :is="hero ? 'button' : 'a'" :href="hero ? undefined : router.resolve('/').href"
     :type="hero ? 'button' : undefined" :aria-label="hero ? undefined : $t('common.gamenoteHome')"
-    class="relative cursor-pointer touch-manipulation select-none" @click="tap" @blur="reset">
+    class="relative cursor-pointer touch-manipulation select-none" @click="tap" @blur="taps = 0">
     <slot />
     <span v-if="taps" :key="taps" aria-hidden="true" class="hint pointer-events-none absolute -right-1 top-0 text-warning"
       :style="{ fontSize: (12 + taps * 3) + 'px' }">✦</span>
@@ -47,12 +47,12 @@ function reset() {
 function tap(event) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
   event.preventDefault();
-  if (playing.value) return;
-  if (!props.hero && event.detail === 0) {
+  if (!props.hero && (playing.value || event.detail === 0)) {
     reset();
     router.push('/');
     return;
   }
+  if (playing.value) return;
   clearTimeout(timer);
   taps.value++;
   const logo = event.currentTarget;

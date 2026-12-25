@@ -664,7 +664,7 @@ try {
   await page.evaluate(async () => {
     const { moments } = await import('/src/services/gameMoments.js');
     window.savedMoments = [];
-    moments.addEventListener('saved', event => window.savedMoments.push(event.detail.changes[0].game.id));
+    moments.addEventListener('saved', event => window.savedMoments.push(event.detail.changes.map(change => change.game.id)));
   });
   for (const result of ['error', 'empty']) {
     gameSaveResult = result;
@@ -691,7 +691,7 @@ try {
     await v.saveGame();
   });
   assert.equal(writes.filter((w) => w.method === 'DELETE').length, 1);
-  assert.deepEqual(await page.evaluate(() => window.savedMoments), ['a']);
+  assert.deepEqual(await page.evaluate(() => window.savedMoments), [['a']]);
   findings.push({ fixed: 'last-group-removed' });
   await navigate('/game/b');
   await page.waitForFunction(
@@ -959,22 +959,36 @@ try {
   rows = [];
   writes = [];
   insertNumber = 0;
+  const recordPsnBatch = () => page.evaluate(async () => {
+    window.savedMoments = [];
+    await window.auditView().importSelected();
+    return window.savedMoments;
+  });
   failSecondInsert = true;
-  await page.evaluate(() => window.auditView().importSelected());
+  assert.deepEqual(await recordPsnBatch(), [['inserted-0-0']]);
   assert.equal(rows.length, 1);
   assert.deepEqual(await page.evaluate(() => ({ error: window.auditView().importError, loading: window.auditView().importLoading })), {
     error: 'Dodano: 1. fixture second batch failure', loading: false,
   });
   failSecondInsert = false;
   emptyInsert = true;
-  await page.evaluate(() => window.auditView().importSelected());
+  assert.deepEqual(await recordPsnBatch(), []);
   assert.equal(rows.length, 1);
   assert.deepEqual(await page.evaluate(() => ({ error: window.auditView().importError, loading: window.auditView().importLoading })), {
     error: 'Dodano: 0. Spremanje nije potvrđeno. Osvježi popis prije ponavljanja.', loading: false,
   });
   emptyInsert = false;
-  await page.evaluate(() => window.auditView().importSelected());
+  const retryEvents = await recordPsnBatch();
   assert.equal(rows.length, 30);
+  assert.deepEqual(retryEvents, [rows.slice(1).map(row => row.id)]);
+  const syncEvents = await page.evaluate(async () => {
+    window.savedMoments = [];
+    const view = window.auditView();
+    view.updateMap = Object.fromEntries(view.psnGames.map(game => [game._key, true]));
+    await view.updateSelected();
+    return window.savedMoments;
+  });
+  assert.deepEqual(syncEvents, [rows.map(row => row.id)]);
   findings.push({
     fixed: 'psn-partial-retry-without-duplicates',
     uniqueGames: 30,
@@ -1062,6 +1076,11 @@ try {
     await navigate(path);
     await page.waitForLoadState('networkidle');
   }
+  const footerLink = page.locator('footer aside a').first();
+  await footerLink.click();
+  await page.keyboard.press('Tab');
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/');
+  await navigate('/add-game');
   await page.locator('header .navbar-start a').first().click({ clickCount: 3 });
   await expect(page.locator('header .hello')).toBeVisible();
   const logo = page.locator('footer aside a').first();
@@ -1073,6 +1092,12 @@ try {
   await logo.click();
   await expect(sticker).toBeVisible();
   await expect(page.locator('.ride img')).toHaveJSProperty('naturalWidth', 320);
+  assert.equal(await page.evaluate(() => location.pathname), '/add-game');
+  await logo.press('Enter');
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/');
+  await navigate('/add-game');
+  await logo.click();
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/');
   await expect(sticker).toHaveCount(0, { timeout: 5000 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await logo.click({ clickCount: 5 });

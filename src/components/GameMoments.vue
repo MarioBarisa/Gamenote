@@ -23,12 +23,13 @@
 <script setup>
 import { ref, watch, onMounted, onUnmounted } from 'vue';
 import { GAME_STATUS_MAP } from '../constants/gameStatus.js';
-import { gameMoment, moments, gameAwards } from '../services/gameMoments.js';
+import { gameMoment, gameAwards, pendingAwards } from '../services/gameMoments.js';
 import { getCachedGames } from '../services/libraryCache.js';
 import { supabase } from '../supabase.js';
 import { useUserStore } from '../stores/user';
 import AchievementIcon from './AchievementIcon.vue';
 
+const props = defineProps({ inbox: { type: Object, required: true } });
 const styles = {
   added: ['badge-primary', '✚'],
   backlog: ['badge-secondary', '▤'],
@@ -46,12 +47,12 @@ const awards = ref([]);
 const sequence = ref(0);
 let effectTimer;
 let awardTimer;
-let session = 0;
+let pending = null;
 
 watch(layer, node => node?.showPopover?.());
 
 function reset() {
-  session++;
+  pending = null;
   clearTimeout(effectTimer);
   clearTimeout(awardTimer);
   effect.value = null;
@@ -61,17 +62,13 @@ function reset() {
 function showAwards(items) {
   if (!items.length) return;
   clearTimeout(awardTimer);
-  awards.value = items;
+  awards.value = [...awards.value, ...items.filter(item => !awards.value.some(shown => shown.id === item.id))];
   awardTimer = setTimeout(() => { awards.value = []; }, 2300);
 }
 
-function onUnlocked(event) {
-  showAwards(event.detail);
-}
-
-async function onSaved({ detail: { ownerId, changes, library } }) {
+async function display({ ownerId, changes, library, awards }) {
   if (!ownerId || ownerId !== userStore.user?.id) return;
-  const current = session;
+  if (awards) return showAwards(awards);
   const effects = changes.map(({ game, previous }) => gameMoment(game, previous));
   const next = ['perfect', 'completed', 'added'].find(key => effects.includes(key)) || effects.find(Boolean);
   if (next) {
@@ -85,28 +82,30 @@ async function onSaved({ detail: { ownerId, changes, library } }) {
     Number(game.play_time) > Number(previous.play_time) ||
     (Number(game.rating) === 5 && Number(previous.rating) !== 5) ||
     (game.status === 'completed' && previous.status !== 'completed'));
-  if (!relevant) return;
-  let games = library;
-  try {
-    if (!games) games = await getCachedGames(supabase, ownerId);
-  } catch {
+  const totp = userStore.user.factors?.some(factor => factor.factor_type === 'totp' && factor.status === 'verified');
+  if (pending) {
+    pending.push({ changes, totp });
     return;
   }
-  if (session !== current || ownerId !== userStore.user?.id) return;
-  const totp = userStore.user.factors?.some(factor => factor.factor_type === 'totp' && factor.status === 'verified');
-  showAwards(gameAwards(games, changes, totp));
+  if (!relevant) return;
+  if (library) return showAwards(gameAwards(library, changes, totp));
+
+  const actions = [{ changes, totp }];
+  pending = actions;
+  let games;
+  try {
+    games = await getCachedGames(supabase, ownerId);
+    if (pending !== actions || ownerId !== userStore.user?.id) return;
+  } catch {
+    return;
+  } finally {
+    pending = null;
+  }
+  showAwards(pendingAwards(games, actions));
 }
 
-watch(() => userStore.user?.id, reset);
-onMounted(() => {
-  moments.addEventListener('saved', onSaved);
-  moments.addEventListener('unlocked', onUnlocked);
-});
-onUnmounted(() => {
-  reset();
-  moments.removeEventListener('saved', onSaved);
-  moments.removeEventListener('unlocked', onUnlocked);
-});
+onMounted(() => props.inbox.connect(display));
+onUnmounted(reset);
 </script>
 
 <style scoped>

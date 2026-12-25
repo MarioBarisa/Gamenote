@@ -216,7 +216,7 @@
           <p class="text-[11px] sm:text-xs text-base-content/60">© 2026 Gamenote - <a href="https://barisa.me" target="_blank" rel="noopener noreferrer" class="link link-hover">Mario Bariša</a>{{ $t('layout.allRightsReserved') }}</p>
         </nav>
       </footer>
-      <GameMoments v-if="isLoggedIn" />
+      <GameMoments v-if="inbox" :key="userStore.user.id" :inbox="inbox" />
     </div>
 
     <AppModal v-if="showLogoutModal" :label="$t('layout.signOut')" @close="closeLogoutModal">
@@ -237,6 +237,7 @@
 </template>
 
 <script>
+import { createMomentInbox } from '../services/momentEvents.js';
 import LogoSurprise from './LogoSurprise.vue';
 import PageActions from './PageActions.vue';
 import { t } from '../i18n/index.js';
@@ -247,7 +248,7 @@ import CollectionNavIcon from './CollectionNavIcon.vue';
 import KoFiBadge from './KoFiBadge.vue';
 import LanguageSwitcher from './LanguageSwitcher.vue';
 import ProfileAvatar from './ProfileAvatar.vue';
-import { computed, defineAsyncComponent, ref, watch, onMounted, onUnmounted } from 'vue';
+import { computed, defineAsyncComponent, ref, shallowRef, watch, onMounted, onUnmounted } from 'vue';
 import { useUserStore } from '../stores/user';
 import { useThemeStore } from '../stores/theme';
 import { useRouter, useRoute } from 'vue-router';
@@ -260,6 +261,11 @@ export default {
   components: { LogoSurprise, GameMoments, PageActions, AppModal, CollectionNavIcon, GamenoteLogo, ProfileAvatar, KoFiBadge, LanguageSwitcher },
   setup() {
     const userStore = useUserStore();
+    const inbox = shallowRef(null);
+    watch(() => userStore.user?.id, (id, _, onCleanup) => {
+      inbox.value = id ? createMomentInbox(id) : null;
+      if (inbox.value) onCleanup(inbox.value.close);
+    }, { immediate: true, flush: 'sync' });
     const themeStore = useThemeStore();
     const router = useRouter();
     const route = useRoute();
@@ -349,6 +355,7 @@ export default {
     });
     
     return {
+      inbox,
       isLoggedIn,
       profileImageUrl,
       userName,

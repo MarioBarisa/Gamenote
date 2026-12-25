@@ -44,7 +44,7 @@
         <section class="card bg-base-200 profile-security" aria-labelledby="profile-security-title">
           <div class="card-body">
             <h2 id="profile-security-title" class="text-lg sm:text-xl font-semibold mb-4">{{ $t('profile.security') }}</h2>
-            <ProfileMfa @activated="celebrateTotp(games)" />
+            <ProfileMfa @activated="onTotpActivated" />
             <form class="profile-form" method="post" @submit.prevent="updatePassword">
               <div class="form-control">
                 <label for="profile-new-password" class="label mb-1">{{ $t('common.newPassword') }}</label>
@@ -680,9 +680,16 @@ export default {
       }
     };
     
+    let gamesReady;
     onMounted(() => {
-      fetchGames();
+      gamesReady = fetchGames();
     });
+
+    const onTotpActivated = async () => {
+      const ownerId = userStore.user?.id;
+      await gamesReady;
+      if (ownerId && ownerId === userStore.user?.id) celebrateTotp(ownerId, games.value);
+    };
     
     onUnmounted(() => {
       if (genreChart) genreChart.destroy();
@@ -805,7 +812,7 @@ export default {
       passwordCode,
       passwordCodeError,
       passwordFactorId,
-      celebrateTotp,
+      onTotpActivated,
       totpFactors,
       closePasswordVerification,
       verifyPasswordChange,

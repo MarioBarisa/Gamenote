@@ -65,6 +65,7 @@ export async function checkMfa(browser, origin) {
   try {
     const page = await context.newPage();
     const errors = [];
+    const library = Promise.withResolvers();
     page.on('pageerror', failure => errors.push(failure.message));
     const recoveryCode = 'ABCD-ABCD-ABCD-ABCD-ABCD-ABCD-ABCD-ABCD';
     await context.route('**/*', async route => {
@@ -86,6 +87,11 @@ export async function checkMfa(browser, origin) {
         } });
       }
       if (url.pathname.startsWith('/auth/v1/logout')) return route.fulfill({ status: 204 });
+      if (url.pathname === '/rest/v1/games') {
+        await library.promise;
+        const games = Array.from({ length: 50 }, (_, id) => ({ id, status: 'completed', rating: 5, play_time: 60 }));
+        return route.fulfill({ json: games, headers: { 'content-range': '0-49/50' } });
+      }
       if (url.pathname.startsWith('/rest/v1/')) return route.fulfill({ json: [], headers: { 'content-range': '*/0' } });
       if (url.pathname === '/.netlify/functions/mfa-recovery') {
         const body = request.postDataJSON();
@@ -162,6 +168,9 @@ export async function checkMfa(browser, origin) {
     await modal.getByRole('button', { name: 'Potvrdi i uključi' }).click();
     await expect(modal.getByText(recoveryCode)).toBeVisible();
     await modal.getByRole('button', { name: 'zatvori', exact: true }).click();
+    await expect(award).toHaveCount(0);
+    library.resolve();
+    await expect(page.locator('.award').filter({ hasText: 'Gamenote Platinum' })).toBeVisible();
     await expect(award).toBeVisible();
     await expect(award).toHaveCount(0);
     await expect(page.getByText('Zaštićen račun')).toBeVisible();

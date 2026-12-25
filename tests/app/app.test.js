@@ -14,7 +14,8 @@ import { shareLink } from '../../src/services/shareLink.js';
 import { validateBackup } from '../../src/services/backupValidation.js';
 import { getGamerCardStats, PLAYER_TITLES } from '../../src/services/gamerCard.js';
 import { getProfileAchievements } from '../../src/services/profileAchievements.js';
-import { gameAwards, gameMoment, newAchievements } from '../../src/services/gameMoments.js';
+import { createMomentInbox } from '../../src/services/momentEvents.js';
+import { gameAwards, gameMoment, newAchievements, pendingAwards, celebrateGames, celebrateTotp } from '../../src/services/gameMoments.js';
 import { cardDisplayPalette, CARD_THEMES, signatureForGenre, cardColorValue, loadCardColor, saveCardColor, loadCardTheme, saveCardTheme } from '../../src/services/cardAppearance.js';
 const require = createRequire(import.meta.url);
 const { appApi } = require('../../netlify/functions/lib/_appApi.js');
@@ -483,4 +484,39 @@ test('Batch awards count each confirmed game once, including rows already cached
   for (const library of [[first], [first, second]]) {
     assert.deepEqual(gameAwards(library, changes, false).map(item => item.id), ['speed']);
   }
+});
+
+test('Pending moments are delivered once and only to their owner', () => {
+  const inbox = createMomentInbox('a');
+  const received = [];
+  try {
+    celebrateGames('b', [{ game: { id: 2 } }]);
+    celebrateGames('a', [{ game: { id: 1 } }]);
+    celebrateTotp('a', []);
+    inbox.connect(detail => received.push(detail));
+    assert.deepEqual(received.map(event => event.ownerId), ['a', 'a']);
+    assert.equal(received[0].changes[0].game.id, 1);
+    assert.equal(received[1].awards[0].id, 'totp');
+    celebrateTotp('b', []);
+  } finally {
+    inbox.close();
+  }
+  celebrateTotp('a', []);
+  assert.equal(received.length, 2);
+});
+
+test('Two adds sharing a refreshed library cross Collector once', () => {
+  const games = Array.from({ length: 51 }, (_, id) => ({ id }));
+  const actions = games.slice(49).map(game => ({ changes: [{ game }] }));
+  assert.deepEqual(pendingAwards(games, actions).map(item => item.id), ['collector']);
+});
+
+test('A later edit cannot erase an earlier unlock during the same read', () => {
+  const game = { id: 1, play_time: 1 };
+  const milestone = { ...game, play_time: 100 };
+  const actions = [
+    { changes: [{ game: milestone, previous: game }] },
+    { changes: [{ game, previous: milestone }] },
+  ];
+  assert.deepEqual(pendingAwards([game], actions).map(item => item.id), ['speed']);
 });
