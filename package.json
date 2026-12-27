@@ -24,12 +24,13 @@
     "@supabase/supabase-js": "^2.121.0",
     "@tailwindcss/vite": "^4.3.5",
     "@vue/devtools-api": "^8.2.1",
-    "chart.js": "^4.6.3",
+    "chart.js": "^4.6.4",
     "culori": "^4.0.2",
     "hover-tilt": "^1.0.0",
     "pinia": "^4.1.1",
     "pinia-plugin-persistedstate": "^4.7.1",
     "psn-api": "^2.18.1",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.3.5",
     "vue": "^3.5.48",
     "vue-i18n": "^11.5.3",
@@ -40,7 +41,6 @@
     "@vitejs/plugin-vue": "^6.1.2",
     "daisyui": "^5.8.3",
     "netlify-cli": "^27.33.0",
-    "sharp": "^0.35.6",
     "vite": "^8.4.5",
     "vite-plugin-vue-devtools": "^8.2.1"
   }

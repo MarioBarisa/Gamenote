@@ -195,6 +195,18 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
     ownerHasEntries = true;
     await returnToTab();
     await expect(page.getByText('Your Gamenote Recap 2026 is ready')).toBeVisible();
+    await expect(open.locator('.edition text')).toHaveText(['2026', 'Recap']);
+    await expect(open.locator('.edition g path').first()).toHaveCSS('animation-name', 'none');
+    const currents = open.locator('.edition g path');
+    const readWaves = () => currents.evaluateAll(paths => paths.map(path => path.getAttribute('d')));
+    const still = await readWaves();
+    assert.equal(still.length, 2);
+    assert.ok(still.every(path => path.split(' Q').length === 22));
+    await open.scrollIntoViewIfNeeded();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect.poll(async () => (await readWaves()).every((path, i) => path !== still[i])).toBe(true);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(readWaves).toEqual(still);
     assert.deepEqual(calls, Array.from({ length: 3 }, () => ({ owner: true, mode: 'availability' })));
     await open.click();
     const modal = page.getByRole('dialog', { name: 'Gamenote Recap 2026' });
@@ -203,6 +215,8 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
     await expect.poll(() => calls.filter(call => call.mode === 'full').length).toBe(2);
     await expect(modal.getByRole('heading', { name: 'Gamenote Recap 2026' })).toBeVisible();
     await expect(modal.getByText(/January 1, 2026.*December 14, 2026/)).toHaveCount(0);
+    await expect(modal.locator('.sky .row')).toHaveCount(7);
+    await expect(modal.locator('.sky .row').first()).toHaveCSS('animation-name', 'none');
     const year = modal.locator('.recap-year');
     const yearFont = element => {
       const style = getComputedStyle(element);
@@ -256,6 +270,7 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
     await expect.poll(async () => (await surface()).animation).toMatch(/^recap-color-drift(?:-[a-f0-9]+)?$/);
     assert.equal((await surface()).iterations, 'infinite');
     await expect(stage).toHaveCSS('animation-name', /^year-pop/);
+    await expect(modal.locator('.sky .row').first()).toHaveCSS('animation-name', /^travel/);
     await expect(stage).toHaveCSS('animation-iteration-count', '1');
     const firstPosition = (await surface()).position;
     await expect.poll(async () => (await surface()).position).not.toBe(firstPosition);
@@ -373,6 +388,8 @@ export async function checkRecap(browser, origin, deviceOptions = {}) {
 
     await page.goto(site + '/profile');
     await expect(open).toBeVisible();
+    const resources = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name));
+    assert.ok(!resources.some(url => url.includes('/chartSetup')));
     await page.setViewportSize({ width: 390, height: 720 });
     await open.click();
     await expect(modal.getByRole('heading', { name: 'Gamenote Recap 2026' })).toBeVisible();

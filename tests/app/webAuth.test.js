@@ -76,6 +76,95 @@ test('web registracija zadržava ime i zadani Supabase tok potvrde', async () =>
   }
 });
 
+test('Turnstile zadržava produkciju uz preview uzorak i odvaja tokene', async () => {
+  const preview = 'deploy-preview-42.preview.gamenote.eu';
+  const settings = { ...env, TURNSTILE_ALLOWED_HOSTNAMES: 'gamenote.eu, deploy-preview-:pr.preview.gamenote.eu' };
+  for (const payload of [login, signup]) {
+    for (const host of ['gamenote.eu', preview]) {
+      const { handler, calls } = fixture(
+        () => Response.json({ ...verified, action: payload.action }),
+        () => Response.json({ ...session, expires_in: 3600, token_type: 'bearer', user }),
+        settings,
+      );
+      const result = await handler(event(payload, { headers: { 'content-type': 'application/json', host } }));
+      if (host === preview) {
+        check(result, 403, { error: 'challenge_failed' });
+        assert.equal(calls.length, 1);
+      } else check(result, 200, { session });
+    }
+  }
+});
+
+test('Turnstile dopušta samo host aktivnog Deploy Previewa', async context => {
+  context.mock.method(console, 'info', () => {});
+  const host = 'deploy-preview-42.preview.gamenote.eu';
+  const preview = { ...env, TURNSTILE_ALLOWED_HOSTNAMES: 'deploy-preview-:pr.preview.gamenote.eu' };
+  for (const payload of [login, signup]) {
+    const { handler, calls } = fixture(
+      () => Response.json({ ...verified, action: payload.action, hostname: host }),
+      () => Response.json({ ...session, expires_in: 3600, token_type: 'bearer', user }),
+      preview,
+    );
+    check(await handler(event(payload, { headers: { 'content-type': 'application/json', host } })), 200, { session });
+    assert.equal(calls.length, 2);
+  }
+  for (const [hostname, requestHost, settings = preview, action = 'login'] of [
+    [host, host, env],
+    [host, host, preview, 'signup'],
+    [host, 'deploy-preview-43.preview.gamenote.eu'],
+    [host, undefined],
+    ['gamenote.eu', 'gamenote.eu'],
+    ['preview.gamenote.eu', 'preview.gamenote.eu'],
+    ['other.preview.gamenote.eu', 'other.preview.gamenote.eu'],
+    [host + '.example.test', host + '.example.test'],
+    ['deploy-preview-42--fixture.netlify.app', 'deploy-preview-42--fixture.netlify.app'],
+  ]) {
+    const { handler, calls } = fixture(
+      () => Response.json({ ...verified, hostname, action }), () => assert.fail('Supabase'), settings,
+    );
+    const headers = { 'content-type': 'application/json', host: requestHost, 'x-forwarded-host': host };
+    check(await handler(event(login, { headers })), 403, { error: 'challenge_failed' });
+    assert.equal(calls.length, 1);
+  }
+});
+
+test('Netlify Turnstile veže token uz projekt, PR i radnju', async context => {
+  context.mock.method(console, 'info', () => {});
+  const host = 'deploy-preview-42--my-site.netlify.app';
+  const preview = { ...env, SITE_NAME: 'my-site', TURNSTILE_ALLOWED_HOSTNAMES: 'deploy-preview-:pr--my-site.netlify.app' };
+  const headers = { 'content-type': 'application/json', host };
+  for (const payload of [login, signup]) {
+    const { handler, calls } = fixture(
+      () => Response.json({ ...verified, action: payload.action, hostname: host }),
+      () => Response.json({ ...session, expires_in: 3600, token_type: 'bearer', user }),
+      preview,
+    );
+    check(await handler(event(payload, { headers })), 200, { session });
+    assert.equal(calls.length, 2);
+  }
+  const other = 'deploy-preview-42--other.netlify.app';
+  for (const [hostname, requestHost, settings = preview, action = 'login'] of [
+    [host, host, { ...preview, SITE_NAME: undefined }],
+    [host, host, { ...preview, SITE_NAME: 'other' }],
+    [host, host, { ...env, SITE_NAME: 'my-site' }],
+    [host, host, preview, 'signup'],
+    [host, 'deploy-preview-43--my-site.netlify.app'],
+    [host, undefined],
+    [other, other],
+    ['gamenote.eu', host, { ...env, SITE_NAME: 'my-site' }],
+    [host + '.invalid', host + '.invalid'],
+    ['deploy-preview-0--my-site.netlify.app', 'deploy-preview-0--my-site.netlify.app'],
+    ['branch--my-site.netlify.app', 'branch--my-site.netlify.app'],
+  ]) {
+    const { handler, calls } = fixture(
+      () => Response.json({ ...verified, hostname, action }), () => assert.fail('Supabase'), settings,
+    );
+    const request = { ...headers, host: requestHost, 'x-forwarded-host': host };
+    check(await handler(event(login, { headers: request })), 403, { error: 'challenge_failed' });
+    assert.equal(calls.length, 1);
+  }
+});
+
 test('Netlify web auth odvaja IP limite prijave i registracije', async () => {
   const secretKey = 'sb_secret_auth_fixture';
   const outbound = [];

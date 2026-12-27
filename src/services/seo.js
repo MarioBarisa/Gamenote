@@ -5,6 +5,7 @@ import { metadataHtml, siteUrl } from './metadataHtml.js';
 export { escapeHtml, metadataHtml, previewImage, siteUrl } from './metadataHtml.js';
 
 const pages = {
+  '/admin': ['admin.title', 'admin.description'],
   '/library': ['common.myGames', 'seo.yourPersonalGameLibrary'],
   '/groups': ['common.groups', 'seo.organizeGamesIntoYourOwn'],
   '/profile': ['common.profile', 'seo.yourProfileSettings'],

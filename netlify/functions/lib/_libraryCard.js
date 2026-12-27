@@ -1,4 +1,5 @@
 const { avatarImage } = require('./_avatarImage.js');
+const { prepareGroupPosters, groupBackground } = require('./_groupPosters.js');
 const { join } = require('node:path');
 const { allowRequest } = require('./_requestSafety.js');
 const headers = { 'cache-control': 'no-store', 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff' };
@@ -26,17 +27,21 @@ async function libraryCard(method, username, options = {}) {
   if (!url || !key) return fail(503, 'Kartica trenutačno nije dostupna.');
   const request = options.fetch || fetch;
   const signal = group ? AbortSignal.timeout(4500) : null;
-  async function loadPublic(name = username, section = 'header', page) {
+  async function loadPublic(name = username, section = 'header', params) {
     const response = await request(`${url}/rest/v1/rpc/get_public_library`, {
       method: 'POST', headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ p_username: name, p_section: section, p_options: page ? { page } : undefined }), signal: signal || AbortSignal.timeout(5000),
+      body: JSON.stringify({ p_username: name, p_section: section, p_options: params }), signal: signal || AbortSignal.timeout(5000),
     });
     if (!response.ok) throw new Error('Dohvat nije uspio.');
     return response.json();
   }
+  async function groupImages() {
+    const result = await loadPublic(username, 'games', { group, sort: 'rating' });
+    return (result?.items || []).map(game => game.image_url || game.background_image).filter(Boolean).slice(0, 5);
+  }
   async function findGroup() {
     for (let page = 1; ; page++) {
-      const result = await loadPublic(username, 'groups', page);
+      const result = await loadPublic(username, 'groups', { page });
       if (!result) return null;
       const item = result.items.find(row => row.id === group);
       if (item) return { name: item.name, count: item.game_count, page };
@@ -52,8 +57,16 @@ async function libraryCard(method, username, options = {}) {
       if (!item) return fail(404, 'Grupa nije dostupna.');
       if (options.metadata) return { status: 200, headers, body: JSON.stringify({ username, name: item.name, count: item.count }) };
       const renderGroupCard = options.renderGroup || require('./card-renderer/_renderCard.cjs').renderGroupCard;
-      const png = renderPng(await renderGroupCard(username, item.name, item.count));
-      const refreshed = await loadPublic(username, 'groups', item.page);
+      const urls = item.count ? await groupImages() : [];
+      const posters = await prepareGroupPosters(urls, options.fetchImage, signal);
+      const background = await groupBackground(posters);
+      const png = renderPng(await renderGroupCard(username, item.name, item.count, posters, background));
+      // Provjeri i zamjene unutar iste grupe.
+      const [refreshed, current] = await Promise.all([
+        loadPublic(username, 'groups', { page: item.page }),
+        posters.length ? groupImages() : [],
+      ]);
+      if (posters.length && urls.some((url, i) => url !== current[i])) return fail(404, 'Grupa nije dostupna.');
       if (!refreshed?.items.some(row => row.id === group && row.name === item.name && row.game_count === item.count)) return fail(404, 'Grupa nije dostupna.');
       return png;
     }

@@ -9,13 +9,13 @@
 
     <!-- LOADING SKELETON -->
     <div v-if="loading" class="space-y-4">
-      <div class="h-32 skeleton w-full"></div>
+      <div class="h-32 lg:h-80 skeleton w-full"></div>
       <div class="grid grid-cols-2 lg:grid-cols-6 gap-2">
-        <div v-for="i in 6" :key="i" class="h-20 skeleton"></div>
+        <div v-for="i in 6" :key="i" class="h-20 lg:h-32 skeleton"></div>
       </div>
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="h-64 skeleton"></div>
-        <div class="h-64 skeleton"></div>
+        <div class="h-64 lg:h-96 skeleton"></div>
+        <div class="h-64 lg:h-96 skeleton"></div>
       </div>
     </div>
 
@@ -113,7 +113,8 @@
         <div class="stat py-3">
           <div class="stat-title text-xs mb-1">{{ GAME_STATUS_MAP.completed.label }}</div>
           <div class="flex items-center justify-center">
-            <div class="radial-progress text-success" :style="{ '--value': scopedStats.completionRate, '--size': '3.4rem', '--thickness': '0.35rem' }" role="progressbar">
+            <div class="radial-progress text-success" :style="{ '--value': scopedStats.completionRate, '--size': '3.4rem', '--thickness': '0.35rem' }"
+              role="progressbar" :aria-label="GAME_STATUS_MAP.completed.label" :aria-valuenow="scopedStats.completionRate">
               <span class="text-xs font-bold">{{ scopedStats.completionRate }}%</span>
             </div>
           </div>

@@ -1,7 +1,7 @@
 <template>
   <div class="recap-collectible mx-auto w-full max-w-[36rem]">
     <div class="card-arrival relative">
-      <RecapTilt>
+      <RecapTilt class="recap-arrival">
         <svg ref="card" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" role="img" :aria-label="description"
           class="block aspect-square w-full rounded-box shadow-lg" font-family="Arial, sans-serif" fill="var(--color-base-content)">
           <defs>
@@ -25,7 +25,7 @@
             <text x="126" :y="accountLabel ? 70 : 83" font-size="33" font-weight="800">{{ $t('recap.title') }}</text>
             <text v-if="accountLabel" x="126" y="100" font-size="22" fill-opacity=".85">{{ identity }}</text>
             <text x="680" y="93" text-anchor="end" font-size="68" class="recap-card-year"
-              font-family="var(--default-font-family, system-ui, sans-serif)" font-weight="1000" letter-spacing="-.055em"
+              font-family="var(--default-font-family, system-ui, sans-serif)" style="font-weight: 1000" letter-spacing="-.055em"
               :fill="`url(#${id}-year)`">{{ review.year }}</text>
 
             <g v-for="({ key, value }, index) in numbers" :key="key" :transform="`translate(${40 + index * 224} 165)`">
@@ -103,6 +103,7 @@ import { locale, t } from '../i18n/index.js';
 import { useThemeStore } from '../stores/theme.js';
 import { exportGamerCard, fitCardText, formatCardNumber } from '../services/gamerCard.js';
 import { recapYearColors, visibleRecapCover } from '../services/recap.js';
+import { confettiColors } from './recapShapes.js';
 import RecapTilt from './RecapTilt.vue';
 import AchievementIcon from './AchievementIcon.vue';
 import GamenoteLogo from './GamenoteLogo.vue';
@@ -169,7 +170,6 @@ const description = computed(() => [
 const fileName = computed(() => `gamenote-recap-${props.review.year}.png`);
 const confetti = ref([]);
 onMounted(() => {
-  const colors = ['#ff587d', '#47ead4', '#ffca45', '#ac87ff', '#58baff', '#ff9756', '#fff1ab'];
   const perEdge = 18;
   confetti.value = Array.from({ length: perEdge * 4 }, (_, index) => {
     const edge = index % 4;
@@ -192,7 +192,7 @@ onMounted(() => {
       '--spark-delay': `${randomBetween(15, 123) + (index >= 48 ? 320 : 0)}ms`,
       '--spark-duration': `${randomBetween(1520, 2380)}ms`,
       '--spark-rotation': `${randomBetween(-360, 360)}deg`,
-      '--spark-color': colors[index % colors.length],
+      '--spark-color': confettiColors[index % confettiColors.length],
     };
   });
 });
@@ -359,6 +359,8 @@ async function exportCard(action) {
   .recap-confetti { --spark-reach: 1; }
 }
 .recap-spark {
+  --compact-spread: .3;
+  --spark-fall: 0px;
   --spread: var(--compact-spread);
   --spark-size: 10px;
   --spark-color: var(--color-info);
@@ -389,7 +391,7 @@ async function exportCard(action) {
 }
 @media (prefers-reduced-motion: no-preference) {
   .card-arrival { --landing: .64s; }
-  .recap-tilt { animation: land .96s cubic-bezier(.18,.75,.22,1) backwards; }
+  .recap-arrival { animation: land .96s cubic-bezier(.18,.75,.22,1) backwards; }
   .card-arrival::after {
     content: '';
     position: absolute;

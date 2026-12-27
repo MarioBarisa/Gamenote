@@ -1,3 +1,10 @@
+User-agent: GPTBot
+User-agent: Google-Extended
+User-agent: CCBot
+User-agent: Bytespider
+User-agent: RiverBot
+Disallow: /
+
 User-agent: *
 Allow: /
 

@@ -1,129 +1,71 @@
 <template>
-  <div class="sky" aria-hidden="true">
-    <svg class="stars" viewBox="0 0 800 160" fill="currentColor">
-      <path d="M56 42h5v5h-5z M231 81h4v4h-4z M342 25h5v5h-5z M480 65h4v4h-4z M615 125h5v5h-5z M760 34h4v4h-4z" />
-      <path class="spark" fill="var(--mint)" d="M89 105h5v5h-5z M186 18h4v4h-4z M317 66h5v5h-5z M537 94h4v4h-4z M672 24h5v5h-5z M736 125h5v5h-5z" />
-      <path :d="star" transform="translate(126 42) scale(.8)" fill="var(--mint)" />
-      <path :d="pad" transform="translate(265 28) rotate(14) scale(.5)" fill="var(--violet)" />
-      <path :d="star" class="spark" transform="translate(402 68) scale(.55)" fill="var(--gold)" />
-      <path :d="heart" class="float" transform="translate(564 27) rotate(-12) scale(.72)" fill="var(--pink)" />
-      <path :d="star" transform="translate(670 61) scale(.9)" fill="var(--violet)" />
+  <div class="sky pointer-events-none absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
+    <svg v-for="(path, index) in marks" :key="index" class="mark absolute" viewBox="0 0 32 32"
+      :style="{ left: positions[index][0] + '%', top: positions[index][1] + '%', animationDelay: -index * 1.75 + 's' }">
+      <path :d="path" fill="currentColor" />
     </svg>
-    <svg class="meteor" viewBox="0 0 64 12" fill="currentColor">
-      <path d="M0 4h4V0h4v4h4v4H8v4H4V8H0Z" />
-      <path opacity=".6" d="M14 4h18v4H14Z" />
-      <path opacity=".3" d="M36 4h10v4H36Zm16 0h4v4h-4Z" />
-    </svg>
-    <svg class="hills" viewBox="0 0 800 128" preserveAspectRatio="none" :fill="`url(#${ridgeId})`">
-      <defs>
-        <linearGradient :id="ridgeId">
-          <stop stop-color="var(--recap-sky)" />
-          <stop offset=".34" stop-color="var(--violet)" />
-          <stop offset=".72" stop-color="var(--mint)" />
-          <stop offset="1" stop-color="var(--recap-glow)" />
-        </linearGradient>
-      </defs>
-      <g shape-rendering="crispEdges">
-        <path opacity=".32" d="M0 54H32V38H48V22H64V6H96V22H112V38H128V54H160V70H208V54H224V38H256V54H272V70H304V86H352V102H464V86H496V70H512V54H544V70H576V86H656V70H688V54H704V38H720V22H752V38H768V54H800V128H0Z" />
-        <path opacity=".48" d="M0 38H16V54H32V70H64V86H112V70H144V54H176V70H192V86H224V102H288V118H496V102H560V86H592V70H624V86H640V102H688V86H720V70H752V54H784V38H800V128H0Z" />
-      </g>
-      <g class="pixels" fill="var(--mint)">
-        <path d="M32 17h6v6h-6z M128 35h5v5h-5z M301 46h6v6h-6z M498 49h5v5h-5z M760 11h6v6h-6z" />
-        <path fill="var(--pink)" d="M203 27h6v6h-6z M359 79h5v5h-5z M550 25h6v6h-6z M699 39h5v5h-5z" />
-      </g>
-      <path :d="heart" transform="translate(163 15) rotate(12) scale(.55)" fill="var(--pink)" />
-      <path :d="star" class="spark" transform="translate(414 57) scale(.72)" fill="var(--gold)" />
-      <path :d="pad" transform="translate(632 23) rotate(-14) scale(.65)" fill="var(--mint)" />
+    <svg class="floor absolute inset-x-0 bottom-0 h-[19%] max-h-[150px] w-full" viewBox="0 0 800 160"
+      preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path v-for="i in 23" :key="i" :d="`M${400 + (i - 12) * 38} 0 l${(i - 12) * 100} 160`" />
+      <path v-for="row in 7" :key="'row-' + row" class="row" d="M0 0H800"
+        :style="{ '--depth': depth(row) + 'px', animationDelay: -row * 1.8 + 's' }" />
     </svg>
   </div>
 </template>
 
 <script setup>
-import { useId } from 'vue';
+import { computed } from 'vue';
 import { star, pad, heart } from './recapShapes.js';
 
-const ridgeId = useId();
+const props = defineProps({ intro: Boolean });
+const marks = [pad, star, heart, star, heart, pad, star, star];
+const positions = computed(() => props.intro
+  ? [[13, 22], [79, 15], [90, 26], [7, 59], [10, 80], [91, 77], [31, 11], [69, 84]]
+  : [[4, 25], [76, 4], [91, 13], [3, 59], [9, 80], [95, 77], [52, 8], [96, 42]]);
+
+function depth(row) {
+  const horizon = 160 * .38;
+  return (160 + horizon) / (1 + row * 160 / (7 * horizon)) - horizon;
+}
 </script>
 
-<style>
-@property --recap-sky {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #5588ff;
-}
-@property --recap-glow {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #38dfed;
-}
-</style>
-
 <style scoped>
-.sky {
-  --mint: #36dacc;
-  --violet: #9884ff;
-  --gold: #ffb643;
-  --pink: #fa567e;
+.sky::before {
+  content: '';
   position: absolute;
   inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: -1;
-  background:
-    radial-gradient(ellipse 52% 13rem at 5% 0, color-mix(in oklab, var(--recap-sky) 26%, transparent), transparent),
-    radial-gradient(ellipse 55% 11rem at 60% -3rem, color-mix(in oklab, var(--mint) 20%, transparent), transparent),
-    radial-gradient(ellipse 44% 15rem at 100% 0, color-mix(in oklab, var(--violet) 27%, transparent), transparent),
-    radial-gradient(ellipse 65% 12rem at 85% 100%, color-mix(in oklab, var(--recap-glow) 24%, transparent), transparent),
-    radial-gradient(ellipse 60% 10rem at 5% 100%, color-mix(in oklab, var(--pink) 19%, transparent), transparent);
+  max-width: 620px;
+  height: 245px;
+  color: var(--chapter);
+  opacity: .21;
+  background: radial-gradient(ellipse 62% 100% at 4% 0, currentColor, transparent);
+  transition: color .42s ease;
 }
-.stars { width: 100%; opacity: .8; color: var(--recap-ink-1); }
-.hills {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: min(16vw, 8rem);
-  opacity: .78;
+.mark {
+  width: 13px;
+  opacity: .44;
+  translate: -50% -50%;
+  color: var(--recap-ink-1);
+  rotate: -14deg;
 }
-@media (width < 640px), (height < 800px) {
-  .stars { mask-image: linear-gradient(90deg, transparent 40%, black 85%); }
-  .hills { opacity: var(--hill-opacity, .45); height: min(16vw, 4rem); }
+[data-sky="hero"] .mark { width: 17px; opacity: .75; }
+.mark:nth-child(even) { color: var(--recap-ink-3); rotate: 12deg; }
+.mark:nth-child(3), .mark:nth-child(5) { color: #fa567e; }
+.floor {
+  color: light-dark(#0002, #fff3);
+  mask-image: linear-gradient(transparent, #0006 24%, black 80%, #0009);
 }
+.row { transform: translateY(var(--depth)); }
 @media (prefers-reduced-motion: no-preference) {
-  .meteor {
-    position: absolute;
-    top: 0;
-    right: 4%;
-    width: 3.5rem;
-    color: var(--recap-ink-1);
-    animation: shooting-star 8.4s 1.68s linear infinite both;
-  }
-  .stars { animation: drift 10.8s ease-in-out infinite alternate; }
-  .hills g:first-of-type path:first-child { transform-origin: center; animation: drift 16.8s ease-in-out infinite alternate-reverse; }
-  .spark { animation: twinkle 3.36s ease-in-out infinite alternate; }
-  .float { animation: float-heart 3.6s ease-in-out infinite alternate; }
-  .pixels { animation: rise 5.4s ease-in-out infinite; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .meteor { display: none; }
-}
-@keyframes shooting-star {
-  0% { opacity: 0; transform: translate(60%, -100%) rotate(-18deg); }
-  3% { opacity: .9; }
-  12%, 100% { opacity: 0; transform: translate(-330%, 540%) rotate(-18deg); }
+  .mark { animation: drift 9.2s ease-in-out infinite; }
+  .row { animation: travel 12.6s cubic-bezier(.52, .14, .86, .49) infinite; }
 }
 @keyframes drift {
-  from { transform: scale(1.04) translateX(-1%); }
-  to { transform: scale(1.04) translateX(1%); }
+  0%, 100% { transform: translate(4px, -6px) rotate(-6deg); }
+  50% { transform: translate(-4px, 6px) rotate(6deg); }
 }
-@keyframes twinkle { from { opacity: .25; } to { opacity: 1; } }
-@keyframes float-heart { to { translate: 0 7px; } }
-@keyframes rise {
-  from { opacity: 0; transform: translateY(14px); }
-  40%, 65% { opacity: 1; }
-  to { opacity: 0; transform: translateY(-12px); }
-}
-@media (forced-colors: active) {
-  .sky { display: none; }
+@keyframes travel {
+  from { transform: translateY(0); }
+  to { transform: translateY(160px); }
 }
 </style>

@@ -68,14 +68,12 @@
 
     <div v-else>
       <div class="flex flex-col gap-4 mb-6 sm:mb-8">
-        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div class="flex items-center justify-between gap-2 sm:flex-col sm:items-stretch sm:gap-4">
           <h1 class="text-2xl sm:text-3xl lg:text-4xl font-bold">{{ $t('common.myGames') }}</h1>
-        </div>
-
-        <!-- Filter Tabs -->
-        <div class="library-status-actions flex flex-col-reverse lg:flex-row lg:items-start gap-3 min-w-0">
-          <LibraryStatusFilters :counts="loading ? undefined : counts" class="hidden sm:block min-w-0 lg:flex-1" :model-value="activeFilter" ratings @update:model-value="filterGames" />
-          <div class="shrink-0"><LibraryShareButton /></div>
+          <div class="library-status-actions contents sm:flex sm:flex-col-reverse lg:flex-row lg:items-start gap-3 min-w-0">
+            <LibraryStatusFilters :counts="loading ? undefined : counts" class="hidden sm:block min-w-0 lg:flex-1" :model-value="activeFilter" ratings @update:model-value="filterGames" />
+            <div class="shrink-0 max-sm:[&>button]:px-3 max-[360px]:[&>button>span]:sr-only"><LibraryShareButton /></div>
+          </div>
         </div>
 
         <!-- Toolbar -->
@@ -93,7 +91,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 sm:mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
             </svg>
-            {{ $t('common.addToGamenote') }}
+            {{ $t('games.addGame') }}
           </router-link>
           </div>
         </LibraryToolbar>
@@ -155,7 +153,7 @@
           {{ $t('common.clearFilter') }}
         </button>
         <router-link to="/add-game" class="btn btn-primary">
-          {{ $t('common.addToGamenote') }}
+          {{ $t('games.addGame') }}
         </router-link>
       </div>
       <div v-if="!isApiGame && !loading && !error && visibleGames.length < filteredGames.length" ref="gridEnd" class="relative h-px">

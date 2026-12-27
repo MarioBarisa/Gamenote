@@ -1,0 +1,45 @@
+name: Ažuriranje godine autorskih prava
+
+on:
+  schedule:
+    - cron: '17 3 1 1 *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  copyright:
+    if: github.repository_owner == 'MarioBarisa' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Ažuriraj raspon godina
+        run: |
+          python3 - <<'PY'
+          from datetime import date
+          from pathlib import Path
+          import re
+
+          year = date.today().year
+          for filename, prefix in [('LICENSE', 'Required Notice: '), ('README.md', '')]:
+              path = Path(filename)
+              text = path.read_text(encoding='utf-8')
+              pattern = rf'^{prefix}Copyright © 2026–([0-9]{{4}}) Mario Bariša$'
+              years = re.findall(pattern, text, re.MULTILINE)
+              if len(years) != 1:
+                  raise SystemExit(f'Provjeri oznaku autorskih prava u {filename}')
+              if year > int(years[0]):
+                  notice = f'{prefix}Copyright © 2026–{year} Mario Bariša'
+                  path.write_text(re.sub(pattern, notice, text, flags=re.MULTILINE), encoding='utf-8')
+          PY
+      - name: Spremi samo promijenjene datoteke
+        run: |
+          if git diff --quiet -- LICENSE README.md; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update copyright year to $(date -u +%Y)" -- LICENSE README.md
+          git push origin HEAD:"$GITHUB_REF"

@@ -1,8 +1,9 @@
 // src/views/GameDetails.vue
 <template>
-  <div class="game-details">
+  <div class="game-details flow-root">
+    <span role="status" aria-atomic="true" class="sr-only">{{ saveAnnouncement }}</span>
     <div v-if="mutationError && !editMode" role="alert" class="alert alert-error mb-4">{{ mutationError }}</div>
-    <div v-if="loading" class="flex justify-center my-8">
+    <div v-if="loading" class="flex min-h-screen justify-center pt-8">
       <span class="loading loading-spinner loading-lg"></span>
     </div>
 
@@ -26,23 +27,10 @@
     </div>
 
     <div v-else-if="game">
-      <!-- 100% Completion Banner -->
-      <div v-if="progressPercent === 100" class="mb-6 completion-celebration">
-        <div class="alert bg-gradient-to-r from-yellow-400 via-amber-500 to-yellow-600 text-black shadow-2xl border-4 border-yellow-300 relative overflow-hidden">
-  
-          <div class="absolute inset-0 shimmer"></div>
-          
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 shrink-0 star-bounce z-10" viewBox="0 0 20 20" fill="currentColor">
-            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-          </svg>
-          <div class="flex-1 z-10">
-            <h3 class="font-bold text-xl">{{ $t('gameDetails.congratulations100Complete') }}</h3>
-            <div class="text-sm font-semibold">{{ $t('gameDetails.youveCompletedAll') }} {{ progressMode?.defaultUnit || 'zadatke' }} {{ $t('gameDetails.inThisGame') }}</div>
-          </div>
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 shrink-0 badge-bounce z-10" viewBox="0 0 20 20" fill="currentColor">
-            <path fill-rule="evenodd" d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
-          </svg>
-        </div>
+      <div v-if="progress.complete" class="completion-banner mb-3 flex items-center gap-2 rounded-box bg-warning px-3 py-2 text-warning-content sm:mb-6 sm:gap-3 sm:p-4">
+        <AchievementIcon name="trophy" class="size-5 shrink-0 sm:size-7" />
+        <h3 class="text-sm font-bold sm:text-lg">{{ $t('gameDetails.congratulations100Complete') }}</h3>
+        <AchievementIcon name="check" class="ml-auto size-5 shrink-0" />
       </div>
 
       <!-- 1. Hero header -->
@@ -76,7 +64,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
               <h2 class="card-title text-base m-0">{{ $t('gameDetails.yourData') }}</h2>
                 <div class="flex gap-2">
-                  <button @click="enterEditMode" class="btn btn-sm btn-outline btn-primary gap-1">
+                  <button @click="enterEditMode()" :disabled="groupsLoading" class="btn btn-sm btn-primary gap-1">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Z"/></svg>
                     {{ $t('gameDetails.edit') }}
                   </button>
@@ -89,55 +77,61 @@
 
               <div v-if="gameStatus" class="flex flex-wrap items-center gap-2 text-base mb-3">
                 <span class="text-xs font-semibold uppercase tracking-wide opacity-60 shrink-0">{{ $t('gameDetails.status') }}</span>
-                <span class="badge badge-sm font-semibold whitespace-normal text-center leading-tight h-auto py-1 max-w-full" :class="statusBadgeClass">{{ statusBadgeText }}</span>
+                <button type="button" ref="statusBadge"
+                  class="badge badge-sm relative cursor-pointer font-semibold whitespace-normal text-center leading-tight h-auto py-1 max-w-full
+                    motion-safe:transition-colors has-[.local-effect]:duration-0 has-[.local-effect]:bg-transparent
+                    has-[.local-effect]:border-transparent has-[.local-effect]:text-transparent"
+                  :class="statusBadgeClass" @click="enterEditMode('status')">
+                  <span>{{ statusBadgeText }}</span>
+                </button>
               </div>
 
               <!-- Compact stat tiles -->
               <div class="grid grid-cols-2 gap-2">
-                <div class="stat rounded-xl bg-base-300 px-3 py-2.5 min-h-0">
-                  <div class="stat-title text-xs uppercase tracking-wide opacity-60 font-semibold mb-1">{{ $t('common.rating') }}</div>
-                  <div class="stat-value text-base font-semibold flex items-center gap-1">
+                <button type="button" @click="enterEditMode('rating')" class="stat min-w-0 text-left cursor-pointer hover:bg-base-300/70 rounded-xl bg-base-300 px-3 py-2.5 min-h-0">
+                  <span class="stat-title text-xs uppercase tracking-wide opacity-80 font-semibold mb-1">{{ $t('common.rating') }}</span>
+                  <span class="stat-value text-base font-semibold flex items-center gap-1">
                     <span class="flex gap-0.5">
                       <svg v-for="star in 5" :key="star" class="w-4 h-4 sm:w-5 sm:h-5" :class="star <= (game.rating || 0) ? 'text-amber-400' : 'text-base-content/25'" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 0 0 .95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 0 0-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 0 0-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 0 0-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 0 0 .951-.69l1.07-3.292z"/></svg>
                     </span>
                     <span>{{ game.rating || 0 }}/5</span>
-                  </div>
-                </div>
-                <div class="stat rounded-xl bg-base-300 px-3 py-2.5 min-h-0">
-                  <div class="stat-title text-xs uppercase tracking-wide opacity-60 font-semibold mb-1">{{ $t('gameDetails.playing') }}</div>
-                  <div class="stat-value text-base font-semibold flex items-center gap-1.5">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 opacity-60 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
-                    <span>{{ game.play_time ? `${game.play_time}h` : '—' }}</span>
-                  </div>
-                </div>
-                <div class="stat rounded-xl bg-base-300 px-3 py-2.5 min-h-0 col-span-2">
-                  <div class="stat-title text-xs uppercase tracking-wide opacity-60 font-semibold mb-1">{{ $t('gameDetails.period') }}</div>
-                  <div class="stat-value text-base font-semibold flex items-center gap-1.5">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 opacity-60 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"/></svg>
+                  </span>
+                </button>
+                <button type="button" @click="enterEditMode('hours')" class="stat min-w-0 text-left cursor-pointer hover:bg-base-300/70 rounded-xl bg-base-300 px-3 py-2.5 min-h-0">
+                  <span class="stat-title text-xs uppercase tracking-wide opacity-80 font-semibold mb-1">{{ $t('gameDetails.playing') }}</span>
+                  <span class="stat-value text-base font-semibold flex items-center gap-1.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 opacity-80 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+                    <span>{{ game.play_time != null ? `${game.play_time}h` : '—' }}</span>
+                  </span>
+                </button>
+                <button type="button" @click="enterEditMode('start')" class="stat min-w-0 text-left cursor-pointer hover:bg-base-300/70 rounded-xl bg-base-300 px-3 py-2.5 min-h-0 col-span-2">
+                  <span class="stat-title text-xs uppercase tracking-wide opacity-80 font-semibold mb-1">{{ $t('gameDetails.period') }}</span>
+                  <span class="stat-value text-base font-semibold flex items-center gap-1.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 opacity-80 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"/></svg>
                     <span v-if="game.start_date || game.end_date" class="text-sm font-semibold leading-snug">
                       <template v-if="game.start_date">{{ formatDate(game.start_date) }}</template>
                       <template v-if="game.start_date && game.end_date"> – {{ formatDate(game.end_date) }}</template>
                       <template v-else-if="!game.start_date && game.end_date">{{ $t('common.to') }} {{ formatDate(game.end_date) }}</template>
                     </span>
                     <span v-else class="text-sm italic opacity-50">{{ $t('gameDetails.notEntered') }}</span>
-                  </div>
-                </div>
+                  </span>
+                </button>
               </div>
 
               <!-- Progress -->
-              <div v-if="progressMode && (progressMode.kind === 'ratio' || progressMode.kind === 'count') && game.progress_value != null && game.progress_total != null" class="mt-3 space-y-1">
-                <div class="w-full bg-gray-700 rounded-full h-2 overflow-hidden">
-                  <div class="bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 h-2 rounded-full transition-all" :style="{ width: `${progressPercent}%` }"></div>
-                </div>
-                <div class="flex justify-between items-center text-xs">
+              <button type="button" @click="enterEditMode('progress')" v-if="progressMode && progressMode.kind !== 'rank' && game.progress_value != null && game.progress_total > 0" class="mt-3 w-full cursor-pointer space-y-1 rounded-lg text-left hover:bg-base-300/50">
+                <span class="block w-full bg-gray-700 rounded-full h-2 overflow-hidden">
+                  <span class="block bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 h-2 rounded-full transition-all" :style="{ width: `${progressPercent}%` }"></span>
+                </span>
+                <span class="flex justify-between items-center text-xs">
                   <span class="font-semibold">{{ validatedProgressValue }}/{{ game.progress_total }} {{ progressMode.label }}</span>
                   <span class="opacity-70">{{ progressPercent }}%</span>
-                </div>
-                <div class="text-xs text-right">
+                </span>
+                <span class="block text-xs text-right">
                   <span v-if="remainingCount > 0" class="opacity-50">{{ $t('gameDetails.missing') }} {{ remainingCount }} {{ progressMode.defaultUnit }}</span>
-                  <span v-else class="text-success font-semibold">{{ $t('gameDetails.complete') }}</span>
-                </div>
-              </div>
+                  <span v-else-if="progress.complete" class="text-success font-semibold">{{ $t('gameDetails.complete') }}</span>
+                </span>
+              </button>
 
               <!-- Bilješke -->
               <div v-if="game.notes" class="bg-base-300 rounded-xl p-2.5 mt-3">
@@ -173,19 +167,19 @@
                 <div class="flex items-center justify-between mb-1.5">
                   <span class="text-xs opacity-60 font-semibold uppercase tracking-wide">{{ $t('gameDetails.collections') }}</span>
                 </div>
-                <div v-if="gameGroups.length === 0" class="text-xs opacity-40 italic mb-1.5">{{ $t('gameDetails.thisGameIsntInAny') }}</div>
+                <div v-if="gameGroups.length === 0" class="text-xs opacity-75 italic mb-1.5">{{ $t('gameDetails.thisGameIsntInAny') }}</div>
                 <div v-else class="flex flex-wrap gap-1.5 mb-1.5">
                   <span v-for="gg in gameGroups" :key="gg.id" class="badge badge-outline badge-sm py-1.5 pr-1 gap-1.5">
                     <router-link :to="`/groups/${gg.groups?.id}`" class="link link-hover text-xs">{{ gg.groups?.name }}</router-link>
                     <button class="btn btn-xs btn-ghost btn-circle text-error" @click="removeFromGroup(gg.groups?.id)" :aria-label="$t('gameDetails.removeFromCollection')">✕</button>
                   </span>
                 </div>
-                <div class="join">
-                  <select v-model="newGroupId" class="select select-bordered select-sm h-8! join-item max-w-52">
+                <div class="join max-w-full">
+                  <select v-model="newGroupId" :aria-label="$t('gameDetails.addToCollection')" class="select select-bordered select-sm h-11 min-w-0 join-item max-w-52">
                     <option value="" disabled>{{ $t('gameDetails.addToCollection') }}</option>
                     <option v-for="g in allGroups" :key="g.id" :value="g.id">{{ g.name }}</option>
                   </select>
-                  <button class="btn btn-sm btn-primary h-8! min-h-0! min-w-0! py-0! join-item px-3" @click="assignToGroup">+</button>
+                  <button type="button" class="btn btn-square btn-primary size-11 shrink-0 join-item" :aria-label="$t('gameDetails.addToCollection')" @click="assignToGroup">+</button>
                 </div>
               </div>
             </div>
@@ -394,33 +388,28 @@
     </div>
 
     <GameFormDialog :form="editForm" v-slot="{ requestClose }" v-if="editMode" :label="$t('gameDetails.editGame')" :busy="saveLoading" @close="cancelEdit">
-          <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-20" :aria-label="$t('common.close')" :disabled="saveLoading" @click.stop="requestClose">✕</button>
-        <h3 class="font-bold text-2xl mb-4">{{ $t('gameDetails.editGame') }}</h3>
-        
-        <div class="mb-6">
-          <div class="flex gap-4 mb-4">
-            <img 
-              :src="game.background_image || game.image_url || 'https://placehold.co/150x200?text=No+Image'" 
-              :alt="game.title" 
-              class="w-24 h-32 object-cover rounded"
-            />
-            <div class="min-w-0">
-              <h4 class="text-[1.375rem] font-bold [overflow-wrap:anywhere]">{{ game.title }}</h4>
-              <p class="text-sm opacity-70" v-if="game.release_date">{{ formatDate(game.release_date) }}</p>
-            </div>
+      <div class="mb-4 flex min-w-0 items-center gap-3 pr-7">
+        <img :src="game.image_url || game.background_image || '/game-placeholder.svg'" alt="" class="h-16 w-11 shrink-0 rounded object-cover" />
+        <div class="min-w-0">
+          <h3 class="text-sm font-medium text-base-content/75">{{ $t('gameDetails.editGame') }}</h3>
+          <p class="line-clamp-2 wrap-anywhere text-lg font-bold">{{ game.title }}</p>
+          <div v-if="editForm.platform" class="flex items-center gap-1.5 text-sm">
+            <PlatformIcon :name="editForm.platform" class="size-4" />
+            {{ editForm.platform }}
           </div>
         </div>
-
-        <form @submit.prevent="saveGame" class="space-y-6 game-form">
-          <div class="grid grid-cols-2 gap-4">
-            <div class="form-control col-span-2 sm:col-span-1">
-              <label class="label font-medium" :for="fieldId + '-1'">{{ $t('common.name') }}</label>
-              <input type="text" v-model="editForm.title" class="input input-bordered" required  :id="fieldId + '-1'" />
+      </div>
+      <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-20" :aria-label="$t('common.close')" :disabled="saveLoading" @click.stop="requestClose">✕</button>
+      <form @submit.prevent="saveGame" class="space-y-3 game-form max-[380px]:-mx-2">
+          <div class="grid grid-cols-2 gap-x-3 gap-y-2 sm:gap-x-4">
+            <div class="min-w-0 col-span-2 sm:col-span-1">
+              <label class="label text-sm font-medium" :for="fieldId + '-1'">{{ $t('common.name') }}</label>
+              <input type="text" v-model="editForm.title" class="input input-bordered w-full" required :id="fieldId + '-1'" />
             </div>
             
-            <div class="form-control col-span-2 sm:col-span-1">
-              <label class="label font-medium" :for="fieldId + '-2'">{{ $t('common.platform') }}</label>
-              <select v-model="editForm.platform" @change="changePlatform" class="select select-bordered" required :id="fieldId + '-2'">
+            <div class="min-w-0 col-span-2 sm:col-span-1">
+              <label class="label text-sm font-medium" :for="fieldId + '-2'">{{ $t('common.platform') }}</label>
+              <select v-model="editForm.platform" @change="changePlatform" class="select select-bordered w-full" required :id="fieldId + '-2'">
                 <option value="" disabled>{{ $t('common.chooseAPlatform') }}</option>
                 <option v-for="platform in platforms" :key="platform" :value="platform">
                   {{ platform }}
@@ -428,155 +417,70 @@
               </select>
             </div>
 
-            <div class="form-control min-w-0 max-[420px]:col-span-2">
-              <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-3'">{{ $t('common.playtime') }} <span class="sr-only sm:not-sr-only">{{ $t('common.hoursLabel') }}</span></label>
-              <input type="number" v-model.number="editForm.play_time" class="input input-bordered w-full min-w-0 min-h-11 sm:min-h-10" min="0"  :id="fieldId + '-3'" />
+            <div class="col-span-2 min-w-0 sm:col-span-1 sm:row-span-2">
+              <label class="label text-sm font-medium" :for="fieldId + '-3'">{{ $t('common.playtime') }} <span class="sr-only sm:not-sr-only">{{ $t('common.hoursLabel') }}</span></label>
+              <div class="flex items-stretch gap-1.5 sm:flex-col sm:gap-2">
+                <input ref="hoursInput" type="number" inputmode="numeric" v-model.number="editForm.play_time" class="input w-full min-w-0 h-11 max-sm:px-2 tabular-nums"
+                  min="0" max="2147483647" step="1" :id="fieldId + '-3'" :disabled="saveLoading" @input="hoursValid = $event.target.validity.valid" />
+                <div class="flex shrink-0 gap-1">
+                  <button v-for="step in [1, 5, 10]" :key="step" type="button" class="btn btn-sm h-11 min-w-11 flex-1 whitespace-nowrap border-0 bg-base-200 px-1! tabular-nums shadow-none hover:bg-base-300 sm:h-9"
+                    :aria-label="$t('ux.addHours', { hours: step })" :disabled="saveLoading || !hoursValid || Number(editForm.play_time) + step > 2147483647"
+                    @click="editForm.play_time = Number(editForm.play_time) + step">+{{ step }} h</button>
+                </div>
+              </div>
             </div>
 
-            <div class="form-control min-w-0 max-[420px]:col-span-2">
-              <label class="label font-medium text-sm sm:text-base" :for="fieldId + '-4'">{{ $t('common.status') }}</label>
-              <select :value="editForm.status" @change="changeGameStatus(editForm, $event.target.value)" class="select select-bordered w-full min-w-0 font-semibold" :class="GAME_STATUS_SELECT_CLASS[editForm.status]" :id="fieldId + '-4'">
+            <div class="min-w-0 max-[380px]:col-span-2">
+              <label class="label text-sm font-medium" :for="fieldId + '-4'">{{ $t('common.status') }}</label>
+              <select :value="editForm.status" @change="changeGameStatus(editForm, $event.target.value)" class="select h-11 w-full min-w-0 font-semibold max-sm:pl-2 max-sm:pr-5" :class="GAME_STATUS_SELECT_CLASS[editForm.status]" :id="fieldId + '-4'">
                 <option value="" disabled class="bg-base-100 text-base-content font-normal">{{ statusPlaceholder }}</option>
                 <option v-for="s in GAME_STATUS" :key="s.key" :value="s.key" class="bg-base-100 text-base-content font-normal">{{ s.label }}</option>
               </select>
             </div>
 
-            <div class="form-control col-span-2 flex items-center gap-2">
-              <span :id="fieldId + '-rating-label'" class="label font-medium shrink-0">{{ $t('common.rating15') }}</span>
-              <div class="rating rating-sm sm:rating-md shrink-0" role="radiogroup" :aria-labelledby="fieldId + '-rating-label'">
-                <input type="radio" name="edit-rating" class="mask mask-star-2 bg-orange-400" value="1" v-model.number="editForm.rating"  :aria-label="$t('common.value1OutOf5')" />
-                <input type="radio" name="edit-rating" class="mask mask-star-2 bg-orange-400" value="2" v-model.number="editForm.rating"  :aria-label="$t('common.value2OutOf5')" />
-                <input type="radio" name="edit-rating" class="mask mask-star-2 bg-orange-400" value="3" v-model.number="editForm.rating"  :aria-label="$t('common.value3OutOf5')" />
-                <input type="radio" name="edit-rating" class="mask mask-star-2 bg-orange-400" value="4" v-model.number="editForm.rating"  :aria-label="$t('common.value4OutOf5')" />
-                <input type="radio" name="edit-rating" class="mask mask-star-2 bg-orange-400" value="5" v-model.number="editForm.rating"  :aria-label="$t('common.value5OutOf5')" />
+            <div class="flex min-w-0 items-center justify-between max-[380px]:col-span-2 min-[380px]:max-sm:flex-col min-[380px]:max-sm:items-stretch">
+              <span :id="fieldId + '-rating-label'" class="label text-sm font-medium">{{ $t('common.rating15') }}</span>
+              <div ref="ratingGroup" class="rating rating-md h-11 items-center max-[380px]:h-8 sm:h-9" role="radiogroup" :aria-labelledby="fieldId + '-rating-label'">
+                <input v-for="star in 5" :key="star" type="radio" name="edit-rating" class="mask mask-star-2 bg-orange-400 min-[380px]:max-sm:w-1/5"
+                  :value="star" :checked="editForm.rating === star" :disabled="saveLoading"
+                  :aria-label="$t('common.value' + star + 'OutOf5')" @click="editForm.rating = editForm.rating === star ? 0 : star" />
               </div>
             </div>
           </div>
 
-          <fieldset class="min-w-0 rounded-box border border-base-300 bg-base-300/30 p-4 space-y-4">
+          <fieldset class="min-w-0 rounded-box border border-base-300 bg-base-300/30 p-3 space-y-2">
             <legend class="sr-only">{{ $t('common.gameProgress') }}</legend>
-            <div class="form-control">
-              <label class="label font-medium" :for="fieldId + '-5'">{{ $t('common.progressType') }}</label>
+            <div class="min-w-0">
+              <label class="label text-sm font-medium" :for="fieldId + '-5'">{{ $t('common.progressType') }}</label>
               <select v-model="editForm.progress_mode" class="select select-bordered w-full" :id="fieldId + '-5'">
                 <option value="" disabled>{{ $t('common.chooseHowToTrackProgress') }}</option>
                 <option v-for="mode in PROGRESS_MODES" :key="mode.key" :value="mode.key">{{ mode.label }}</option>
               </select>
             </div>
 
-            <template v-if="selectedProgressMode">
-              <div v-if="selectedProgressMode.key.includes('achievements') || selectedProgressMode.key.includes('trophies')">
-                <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_max-content] gap-2 sm:gap-4">
-                  <div class="form-control">
-                    <label class="label font-medium text-sm" :for="fieldId + '-8'">
-                      {{ $t('common.total') }}
-                    </label>
-                    <input
-                      type="number"
-                      v-model.number="editForm.progress_total"
-                      class="input input-bordered w-full min-w-0 font-bold"
-                      min="0"
-                      :placeholder="$t('common.eG50')"
-                     :id="fieldId + '-8'" />
-                  </div>
-
-                  <div class="form-control">
-                    <label class="label font-medium text-sm" :for="fieldId + '-9'">
-                      {{ $t('common.earned') }}
-                    </label>
-                    <input
-                      type="number"
-                      v-model.number="editForm.progress_value"
-                      class="input input-bordered w-full min-w-0 font-bold text-success"
-                      min="0"
-                      :max="editForm.progress_total || undefined"
-                      :placeholder="$t('common.eG25')"
-                     :id="fieldId + '-9'" />
-
-                  </div>
-
-                  <div class="form-control min-w-0">
-                    <label class="label font-medium text-sm" :for="fieldId + '-10'">{{ $t('common.unit') }}</label>
-                    <output class="flex min-h-10 items-center text-base-content/70" :id="fieldId + '-10'">
-                      <code class="rounded bg-base-300 px-2 py-1 font-mono text-sm">{{ editForm.progress_unit || selectedProgressMode.defaultUnit || '—' }}</code>
-                    </output>
-                  </div>
-                  <div class="col-span-3">
-                    <span class="text-xs opacity-70">
-                      {{ $t('common.progressLabel') }}
-                      <strong v-if="editForm.progress_total > 0">
-                        {{ Math.round((editForm.progress_value / editForm.progress_total) * 100) }}%
-                      </strong>
-                      <span v-else class="text-warning">{{ $t('common.setATotal') }}</span>
-                    </span>
-                  </div>
-                </div>
+            <div v-if="selectedProgressMode" class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_max-content] items-end gap-2 sm:gap-4">
+              <div class="min-w-0">
+                <label class="label text-sm font-medium" :for="fieldId + '-9'">{{ $t(progressLabelKey) }}</label>
+                <input type="number" inputmode="numeric" ref="progressInput" v-model.number="editForm.progress_value"
+                  class="input w-full min-w-0 px-2 font-bold" min="0" :id="fieldId + '-9'" :max="selectedProgressMode.kind === 'rank' ? undefined : editForm.progress_total || undefined"
+                  enterkeyhint="next" @keydown.enter.prevent="focusNumber(totalInput || hoursInput)" />
               </div>
-
-              <div v-else-if="selectedProgressMode.key === 'pokedex'">
-                <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_max-content] gap-2 sm:gap-4">
-                  <div class="form-control">
-                    <label class="label font-medium text-sm" :for="fieldId + '-11'">
-                      {{ $t('common.total') }}
-                    </label>
-                    <input
-                      type="number"
-                      v-model.number="editForm.progress_total"
-                      class="input input-bordered w-full min-w-0 font-bold"
-                      min="0"
-                      :placeholder="$t('common.eG251')"
-                     :id="fieldId + '-11'" />
-                  </div>
-
-                  <div class="form-control">
-                    <label class="label font-medium text-sm" :for="fieldId + '-12'">
-                      {{ $t('common.caught') }}
-                    </label>
-                    <input
-                      type="number"
-                      v-model.number="editForm.progress_value"
-                      class="input input-bordered w-full min-w-0 font-bold text-success"
-                      min="0"
-                      :max="editForm.progress_total || undefined"
-                      :placeholder="$t('common.eG150')"
-                     :id="fieldId + '-12'" />
-
-                  </div>
-
-                  <div class="form-control min-w-0">
-                    <label class="label font-medium text-sm" :for="fieldId + '-13'">{{ $t('common.unit') }}</label>
-                    <output class="flex min-h-10 items-center text-base-content/70" :id="fieldId + '-13'">
-                      <code class="rounded bg-base-300 px-2 py-1 font-mono text-sm">{{ editForm.progress_unit || selectedProgressMode.defaultUnit || '—' }}</code>
-                    </output>
-                  </div>
-                  <div class="col-span-3">
-                    <span class="text-xs opacity-70">
-                      {{ $t('common.progressLabel') }}
-                      <strong v-if="editForm.progress_total > 0">
-                        {{ Math.round((editForm.progress_value / editForm.progress_total) * 100) }}%
-                      </strong>
-                      <span v-else class="text-warning">{{ $t('common.setATotal') }}</span>
-                    </span>
-                  </div>
-                </div>
+              <div v-if="selectedProgressMode.kind !== 'rank'" class="min-w-0">
+                <label class="label text-sm font-medium" :for="fieldId + '-8'">{{ $t('common.total') }}</label>
+                <input type="number" inputmode="numeric" ref="totalInput" v-model.number="editForm.progress_total"
+                  class="input w-full min-w-0 px-2 font-bold" min="0" :id="fieldId + '-8'" enterkeyhint="next" @keydown.enter.prevent="focusNumber(hoursInput)" />
               </div>
-
-              <div v-else class="grid grid-cols-2 gap-2 sm:gap-4">
-                <div class="form-control" v-if="selectedProgressMode.kind === 'count' || selectedProgressMode.kind === 'rank'">
-                  <label class="label font-medium text-sm" :for="fieldId + '-14'">{{ $t('common.value') }}</label>
-                  <input type="number" v-model.number="editForm.progress_value" class="input input-bordered w-full min-w-0" min="0"  :id="fieldId + '-14'" />
-                </div>
-                <div class="form-control" v-if="selectedProgressMode.requiresTotal">
-                  <label class="label font-medium text-sm" :for="fieldId + '-15'">{{ $t('common.total') }}</label>
-                  <input type="number" v-model.number="editForm.progress_total" class="input input-bordered w-full min-w-0" min="0"  :id="fieldId + '-15'" />
-                </div>
-                <div class="form-control">
-                  <label class="label font-medium text-sm" :for="fieldId + '-16'">{{ $t('common.unit') }}</label>
-                  <output class="flex min-h-10 items-center text-base-content/70" :id="fieldId + '-16'">
-                    <code class="rounded bg-base-300 px-2 py-1 font-mono text-sm">{{ editForm.progress_unit || selectedProgressMode.defaultUnit || '—' }}</code>
-                  </output>
-                </div>
+              <div>
+                <label class="label text-sm font-medium" :for="fieldId + '-10'">{{ $t('common.unit') }}</label>
+                <output class="flex min-h-10 items-center text-base-content/75" :id="fieldId + '-10'">
+                  <code class="rounded bg-base-300 px-1.5 py-1 text-xs">{{ editForm.progress_unit || selectedProgressMode.defaultUnit || '—' }}</code>
+                </output>
               </div>
-            </template>
+              <div v-if="selectedProgressMode.kind !== 'rank' && editForm.progress_total > 0" class="col-span-3 flex items-center gap-3">
+                <progress class="progress progress-primary h-2 flex-1" :aria-label="$t('common.gameProgress')" :value="editPercent" max="100"></progress>
+                <span class="font-bold text-sm tabular-nums">{{ editPercent }}%</span>
+              </div>
+            </div>
           </fieldset>
 
           <PlayDates :id="fieldId" :form="editForm" />
@@ -613,11 +517,11 @@
           
           <div v-if="mutationError" role="alert" class="alert alert-error">{{ mutationError }}</div>
           <div class="modal-action">
-            <button type="submit" class="btn btn-primary" :disabled="saveLoading">
+            <button type="submit" class="btn btn-primary px-3! max-sm:flex-1 max-[380px]:px-1!" :disabled="saveLoading">
               <span v-if="saveLoading" class="loading loading-spinner"></span>
               <span v-else>{{ $t('common.saveChanges') }}</span>
             </button>
-            <button type="button" @click="requestClose" class="btn btn-secondary">
+            <button type="button" @click="requestClose" class="btn btn-ghost px-2!" :disabled="saveLoading">
               {{ $t('common.cancel') }}
             </button>
           </div>
@@ -663,15 +567,18 @@ import { createGameForm, buildGameUpdate, progressModeForPlatform, changeGameSta
 import { ref, onMounted, onBeforeUnmount, reactive, computed, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { supabase } from '../supabase';
-import { invalidateGames } from '../services/libraryCache.js';
+import { useThemeStore } from '../stores/theme.js';
+import { celebrateGames, gameMoment, gameMomentEnabled } from '../services/gameMoments.js';
+import { getFreshGames, invalidateGames } from '../services/libraryCache.js';
 import { PROGRESS_MODES, PROGRESS_MODE_MAP } from '../constants/progressModes';
-import { GAME_STATUS, GAME_STATUS_SELECT_CLASS, GAME_STATUS_MAP } from '../constants/gameStatus';
+import { GAME_STATUS, GAME_STATUS_SELECT_CLASS, GAME_STATUS_BADGE_CLASS, GAME_STATUS_MAP } from '../constants/gameStatus';
 import { useUserStore } from '../stores/user';
 import { listGroups, listGameGroups, addGameToGroup, removeGameFromGroup } from '../services/groupsApi';
+import AchievementIcon from '../components/AchievementIcon.vue';
 import PlatformIcon from '../components/PlatformIcon.vue';
 
 export default {
-  components: { GameFormDialog, PlayDates, ScreenshotViewer, AppModal, PlatformIcon },
+  components: { AchievementIcon, GameFormDialog, PlayDates, ScreenshotViewer, AppModal, PlatformIcon },
   props: {
     editMode: {
       type: Boolean,
@@ -749,23 +656,61 @@ export default {
     ];
 
     const editForm = reactive(createGameForm());
+    const ratingGroup = ref(null);
+    const statusBadge = ref(null);
+    const theme = useThemeStore();
+    const saveAnnouncement = ref('');
+    let beforeSave;
+
+    async function showSavedMoment(saved = false) {
+      if (!beforeSave) return;
+      const { previous, library } = beforeSave;
+      beforeSave = null;
+      await nextTick();
+      if (game.value?.id !== previous.id || previous.user_id !== userStore.user?.id) return;
+      if (saved) {
+        if (gameMomentEnabled(gameMoment(game.value, previous), theme)) saveAnnouncement.value = t('ux.saved');
+        else notify(t('ux.saved'));
+      }
+      celebrateGames(previous.user_id, [{ game: game.value, previous }], library, statusBadge.value);
+    }
+    const hoursInput = ref(null);
+    const hoursValid = ref(true);
+    const progressInput = ref(null);
+    const totalInput = ref(null);
+    function focusNumber(input) {
+      input?.focus();
+      input?.select();
+    }
     const resetForm = async () => {
+      hoursValid.value = true;
       hydrating = true;
       Object.assign(editForm, createGameForm(game.value || {}, gameGroups.value.map(link => link.group_id)));
       await nextTick();
       hydrating = false;
     };
-    const changePlatform = () => { editForm.progress_mode = progressModeForPlatform(editForm.platform); };
+    const changePlatform = () => {
+      editForm.progress_source = editForm.platform;
+      editForm.progress_mode = progressModeForPlatform(editForm.platform);
+    };
 
     const selectedProgressMode = computed(() => PROGRESS_MODE_MAP[editForm.progress_mode] || null);
     
+    const editPercent = computed(() => cardProgress({ ...editForm, achievement_percent: null }).percent ?? 0);
+    const progressLabelKey = computed(() => {
+      const mode = selectedProgressMode.value;
+      if (mode?.key === 'pokedex') return 'common.caught';
+      return mode?.kind === 'ratio' || mode?.kind === 'count' ? 'common.earned' : 'common.value';
+    });
     const progressMode = computed(() => {
       return game.value?.progress_mode ? PROGRESS_MODE_MAP[game.value.progress_mode] : null;
     });
     
-    const progressPercent = computed(() => game.value ? cardProgress(game.value).percent ?? 0 : 0);
+    const progress = computed(() => cardProgress(game.value || {}));
+    const progressPercent = computed(() => progress.value.percent ?? 0);
     
     const remainingCount = computed(() => {
+      if (progressMode.value?.kind === 'percent') return 100 - progressPercent.value;
       if (!game.value) return 0;
       const total = Number(game.value.progress_total) || 0;
       const earned = Number(game.value.progress_value) || 0;
@@ -788,18 +733,8 @@ export default {
 
     const statusBadgeText = computed(() => GAME_STATUS_MAP[gameStatus.value]?.label || gameStatus.value);
 
-    const statusBadgeClass = computed(() => {
-      const classMap = {
-        playing: 'badge-primary',
-        paused: 'badge-warning',
-        completed: 'badge-success',
-        dropped: 'badge-error',
-        backlog: 'badge-ghost', wishlist: 'badge-accent'
-      };
-      return classMap[gameStatus.value] || 'badge-neutral';
-    });
-    
-    
+    const statusBadgeClass = computed(() => GAME_STATUS_BADGE_CLASS[gameStatus.value] || 'badge-neutral');
+
     watch(() => editForm.progress_mode, (newMode) => {
       if (hydrating) return;
       const mode = PROGRESS_MODE_MAP[newMode];
@@ -814,8 +749,11 @@ export default {
       const gameId = route.params.id;
       const userId = userStore.user?.id;
       loading.value = true;
+      groupsLoading.value = false;
       error.value = null;
       mutationError.value = '';
+      beforeSave = null;
+      saveAnnouncement.value = '';
       game.value = null;
       gameGroups.value = [];
       selectedScreenshotIndex.value = null;
@@ -849,28 +787,44 @@ export default {
       }
     };
 
-    const enterEditMode = async () => {
+    const enterEditMode = async target => {
+      if (groupsLoading.value || editMode.value) return;
+      const version = loadVersion;
+      saveAnnouncement.value = '';
       mutationError.value = '';
       await resetForm();
-      // Osvježi grupe prije nego što uđeš u edit mode
+      if (version !== loadVersion) return;
       if (userStore.user?.id && game.value?.id) {
         try {
           groupsLoading.value = true;
-          allGroups.value = await listGroups(userStore.user.id);
-          gameGroups.value = await listGameGroups(game.value.id, userStore.user.id);
+          const [groups, links] = await Promise.all([listGroups(userStore.user.id), listGameGroups(game.value.id, userStore.user.id)]);
+          if (version !== loadVersion) return;
+          allGroups.value = groups;
+          gameGroups.value = links;
           editForm.group_ids = gameGroups.value.map(gg => gg.group_id) || [];
-        } catch (e) {
-          mutationError.value = t('gameDetails.groupsCouldntBeLoadedTry');
+        } catch {
+          if (version === loadVersion) mutationError.value = t('gameDetails.groupsCouldntBeLoadedTry');
           return;
         } finally {
-          groupsLoading.value = false;
+          if (version === loadVersion) groupsLoading.value = false;
         }
       }
       editMode.value = true;
+      if (!target) return;
+      await nextTick();
+      if (target === 'hours') focusNumber(hoursInput.value);
+      if (target === 'progress') focusNumber(progressInput.value);
+      if (target === 'start') document.getElementById(fieldId + '-6')?.focus();
+      if (target === 'status') document.getElementById(fieldId + '-4')?.focus();
+      if (target === 'rating') {
+        const group = ratingGroup.value;
+        (group?.querySelector(':checked') || group?.querySelector('input'))?.focus();
+      }
     };
 
     const cancelEdit = async () => {
       editMode.value = false;
+      await showSavedMoment();
       mutationError.value = '';
       await resetForm();
     };
@@ -889,6 +843,7 @@ export default {
           return;
         }
         const updateData = buildGameUpdate(editForm, game.value);
+        const library = getFreshGames(userId, { requireRealtime: false });
         const { data, error } = await supabase.from('games').update(updateData).eq('user_id', userId).eq('id', gameId).select('id');
         if (error) {
           mutationError.value = error.message || t('gameDetails.couldntSaveChanges');
@@ -900,6 +855,7 @@ export default {
         }
         invalidateGames(userId);
         if (gameId !== game.value?.id || userId !== userStore.user?.id) return;
+        beforeSave ??= { previous: { ...game.value, user_id: userId }, library };
         game.value = { ...game.value, ...updateData };
         gameSaved = true;
         const currentGroups = await listGameGroups(gameId, userId);
@@ -915,7 +871,7 @@ export default {
         if (userId !== userStore.user?.id || gameId !== game.value?.id) return;
         gameGroups.value = links;
         editMode.value = false;
-        notify(t('ux.saved'));
+        await showSavedMoment(true);
       } catch (error) {
         mutationError.value = (gameSaved ? t('gameDetails.theGameWasSavedBut') : '') + (error.message || t('gameDetails.couldntSaveChanges'));
       } finally {
@@ -1203,12 +1159,12 @@ export default {
     onBeforeUnmount(() => { loadVersion++; });
     
     return { fetchGame, handleTabKeys,  fieldId, changeGameStatus,
-      mutationError, changePlatform,
+      mutationError, saveAnnouncement, changePlatform,
       PROGRESS_MODES,
       statusPlaceholder, GAME_STATUS, GAME_STATUS_SELECT_CLASS,
       selectedProgressMode,
       progressMode,
-      progressPercent,
+      progress, progressPercent,
       remainingCount,
       validatedProgressValue,
       game,
@@ -1219,7 +1175,7 @@ export default {
       editMode,
       showDeleteModal,
       platforms,
-      editForm,
+      editForm, statusBadge, ratingGroup, hoursInput, hoursValid, progressInput, totalInput, focusNumber, editPercent, progressLabelKey,
       screenshots,
       coverImage,
       seriesGames,
@@ -1266,63 +1222,3 @@ export default {
   }
 };
 </script>
-
-<style scoped>
-/* 100% Completion Celebration Animations */
-.completion-celebration {
-  animation: slideDown 0.5s ease-out;
-}
-
-@keyframes slideDown {
-  from {
-    opacity: 0;
-    transform: translateY(-20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Bounce animation for stars */
-.star-bounce {
-  animation: bounce 1s ease-in-out infinite;
-}
-
-.badge-bounce {
-  animation: bounce 1s ease-in-out 0.15s infinite;
-}
-
-@keyframes bounce {
-  0%, 100% {
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    transform: translateY(-10px) scale(1.1);
-  }
-}
-
-/* Shimmer effect */
-.shimmer {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.3) 50%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 3s ease-in-out infinite;
-}
-
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .completion-celebration, .star-bounce, .badge-bounce, .shimmer { animation: none; }
-}
-</style>

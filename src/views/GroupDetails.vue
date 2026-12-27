@@ -8,15 +8,7 @@
     <div v-else-if="!group" class="text-sm opacity-70">{{ $t('groupDetails.groupNotFound') }}</div>
     <div v-else>
       <div class="card isolate bg-base-200 shadow-xl mb-6 overflow-hidden lg:flex-row lg:items-center">
-        <template v-if="posters.length">
-          <img :src="posters[0].backdrop" alt="" class="absolute inset-0 -z-20 size-full object-cover blur-md opacity-40" />
-          <div class="absolute inset-0 -z-10 bg-linear-to-t lg:bg-linear-to-r from-base-200 from-25% via-base-200/85 to-transparent"></div>
-          <div class="poster-shelf flex items-center overflow-x-auto lg:order-last lg:w-1/2 shrink-0" :class="{ fan: posters.length <= 3 }">
-            <img v-for="(poster, index) in posters" :key="poster.id" :src="poster.src" :alt="poster.title" :title="poster.title"
-              :style="{ '--offset': index - (posters.length - 1) / 2 }" loading="lazy"
-              class="shrink-0 rounded-xl object-cover shadow-xl ring-1 ring-white/20" />
-          </div>
-        </template>
+        <GroupPosterFan v-if="posters.length" :key="group.id" :posters="posters" />
         <div class="card-body min-w-0 gap-3 p-5 sm:p-7">
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight wrap-anywhere">{{ group.name }}</h1>
@@ -82,9 +74,9 @@
       </div>
 
       <AppModal v-if="showAddModal" :label="$t('groupDetails.addGamesToGroup')" :busy="adding" @close="closeAddModal">
-        <div class="modal-box max-w-lg">
+        <div class="modal-box max-w-lg flex flex-col gap-0 overflow-y-auto">
           <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-20" :aria-label="$t('common.close')" :disabled="adding" @click.stop="closeAddModal">✕</button>
-          <h3 class="font-bold text-lg">{{ $t('groupDetails.addGamesToGroup') }}</h3>
+          <h3 class="font-bold text-lg pr-8">{{ $t('groupDetails.addGamesToGroup') }}</h3>
           <input v-model="addSearch" type="search" autofocus :disabled="adding" :placeholder="$t('groupDetails.findGame')" class="input w-full mt-3" :aria-label="$t('groupDetails.findGame')" @keydown.enter.prevent="selectOnlyResult" />
           <fieldset class="flex flex-wrap gap-2 mt-3" :disabled="adding">
             <div class="relative flex-1 min-w-32">
@@ -116,7 +108,7 @@
               @change="selectMatches($event.target.checked)" />
             {{ $t('groupDetails.selectMatches', [filteredAvailable.length]) }}
           </label>
-          <ul v-if="filteredAvailable.length" :key="JSON.stringify([addSearch, platform, status, sortField, ascending])" class="max-h-72 overflow-y-auto space-y-1">
+          <ul v-if="filteredAvailable.length" :key="JSON.stringify([addSearch, platform, status, sortField, ascending])" class="min-h-24 max-h-72 overflow-y-auto overscroll-contain space-y-1">
             <li v-for="game in filteredAvailable" :key="game.id">
               <label class="flex items-center gap-3 p-2 rounded-lg hover:bg-base-200 cursor-pointer" :class="{ 'bg-base-200': isAddSelected(game.id) }">
                 <input type="checkbox" class="checkbox checkbox-primary checkbox-sm shrink-0" :disabled="adding" :checked="isAddSelected(game.id)" @change="toggleAddSelect(game.id)" />
@@ -138,7 +130,7 @@
           </div>
         </div>
         <form method="dialog" class="modal-backdrop">
-          <button @click="closeAddModal">{{ $t('common.closeLabel') }}</button>
+          <button type="submit" :disabled="adding">{{ $t('common.closeLabel') }}</button>
         </form>
       </AppModal>
 
@@ -250,13 +242,14 @@ import { useUserStore } from '../stores/user';
 import { useCardSizeStore } from '../stores/cardSize';
 import { supabase } from '../supabase';
 import { groupGameCount, groupStats } from '../services/groupPresentation.js';
+import GroupPosterFan from '../components/GroupPosterFan.vue';
 import GroupShareButton from '../components/GroupShareButton.vue';
 import GameCard from '../components/GameCard.vue';
 import LoadingCardGrid from '../components/LoadingCardGrid.vue';
 import { getGroup, listGroupGames, updateGroup, removeGameFromGroup, addGamesToGroup, deleteGroup } from '../services/groupsApi';
 
 export default {
-  components: { AppModal, GroupShareButton, GameCard, LoadingCardGrid },
+  components: { AppModal, GroupPosterFan, GroupShareButton, GameCard, LoadingCardGrid },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -308,7 +301,7 @@ export default {
       const images = [];
       for (const { games } of groupGames.value) {
         if (!games) continue;
-        images.push({ id: games.id, title: games.title, backdrop: games.background_image || games.image_url || '/game-placeholder.svg', src: games.image_url || games.background_image || '/game-placeholder.svg' });
+        images.push({ id: games.id, title: games.title, src: games.image_url || games.background_image || '/game-placeholder.svg' });
       }
       return images;
     });
@@ -577,47 +570,6 @@ export default {
     font-size: 0.8125rem;
     padding-inline: 0.5rem;
     gap: 0.25rem;
-  }
-}
-
-.poster-shelf {
-  padding: 2rem;
-  gap: 0.75rem;
-  scrollbar-width: thin;
-}
-
-.poster-shelf img {
-  width: clamp(5rem, 24vw, 8rem);
-  aspect-ratio: 3 / 4;
-}
-
-.poster-shelf:not(.fan) img:first-child { margin-left: auto; }
-.poster-shelf:not(.fan) img:last-child { margin-right: auto; }
-
-.fan {
-  justify-content: center;
-  gap: 0;
-  overflow: hidden;
-}
-
-.fan img {
-  --offset: 0;
-  position: relative;
-  margin-inline: -0.5rem;
-  transform: translateY(calc(var(--offset) * var(--offset) * 0.5rem)) rotate(calc(var(--offset) * 8deg));
-}
-
-.fan img:nth-child(2):not(:hover) { z-index: 1; }
-
-@media (width >= 64rem) {
-  .fan img { width: clamp(9rem, 13vw, 11rem); }
-}
-
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .poster-shelf img { transition: transform 200ms ease; }
-  .poster-shelf:not(.fan) img:hover {
-    z-index: 2;
-    transform: translateY(-0.4rem) scale(1.05);
   }
 }
 </style>

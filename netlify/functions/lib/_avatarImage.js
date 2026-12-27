@@ -8,12 +8,11 @@ function imageMime(bytes) {
   return null;
 }
 
-async function avatarImage(value, request = requestPublicImage) {
+async function avatarImage(value, request = requestPublicImage, signal = AbortSignal.timeout(10000)) {
   let url = publicImageUrl(value);
   if (!url) {
     return { status: 400, data: { error: 'Nepodržan izvor profilne slike.' } };
   }
-  const signal = AbortSignal.timeout(10000);
   let response;
   for (let attempt = 0; attempt < 3; attempt++) {
     response = await request(url.href, { redirect: 'manual', signal });

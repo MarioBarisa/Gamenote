@@ -13,9 +13,16 @@
 
     <div class="hero-content text-center flex-col relative z-10">
         
-        <GamenoteBanner
-             class="w-64 sm:w-80 md:w-96 max-w-full h-auto object-contain drop-shadow-2xl" />
-             
+        <button type="button" class="relative w-64 sm:w-80 md:w-96 max-w-full select-none touch-manipulation rounded-xl"
+          :disabled="!mounted || !theme.animationsEnabled" @click="greet">
+          <span class="relative block motion-safe:transition-transform duration-300" :class="{ 'make-room': greeting }">
+            <img v-if="greeting" class="hello pointer-events-none absolute bottom-0 h-full w-auto max-w-none"
+              :src="wave" alt="" width="224" height="224" @load="endGreeting" @error="reset" />
+            <GamenoteBanner class="relative w-full h-auto object-contain drop-shadow-2xl" draggable="false" />
+          </span>
+          <LogoSparkles v-if="taps" :key="taps" :count="taps" />
+        </button>
+
         <div class="max-w-3xl mt-4">
           <h1 class="text-4xl md:text-6xl font-extrabold text-base-content mb-6">{{ $t('landingView.yourGamingJournal') }}<span class="text-[#F9461F]">.</span></h1>
           <p class="text-lg md:text-xl text-base-content/80 mb-8 max-w-2xl mx-auto">
@@ -88,16 +95,52 @@
 </template>
 
 <script setup>
-import { ref, onMounted, defineAsyncComponent } from 'vue'
+import { ref, onMounted, onUnmounted, watch, defineAsyncComponent } from 'vue'
+import { useThemeStore } from '../stores/theme'
+import LogoSparkles from '../components/LogoSparkles.vue'
+import wave from '../assets/lea-hello.webp'
 import GamenoteBanner from '../components/GamenoteBanner.vue'
 import LandingPreview from '../components/LandingPreview.vue'
 
 const LandingMarquee = defineAsyncComponent(() => import('../components/LandingMarquee.vue'))
+const theme = useThemeStore()
+const greeting = ref(false)
+const taps = ref(0)
+let timer
+
+function reset() {
+  clearTimeout(timer)
+  taps.value = 0
+  greeting.value = false
+}
+
+function greet(event) {
+  if (greeting.value || !theme.animationsEnabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  clearTimeout(timer)
+  taps.value++
+  if (taps.value < 5 && event.detail !== 0) {
+    timer = setTimeout(reset, 450)
+    return
+  }
+  greeting.value = true
+}
+
+function endGreeting() {
+  timer = setTimeout(reset, 2850)
+}
+
+watch(() => theme.animationsEnabled, reset)
+onUnmounted(reset)
+
 const mounted = ref(false)
 onMounted(() => { mounted.value = true })
 </script>
 
 <style scoped>
+.hello { right: 98.5%; }
+@media (width < 24rem) {
+  .make-room { transform: translateX(1.35rem) scale(.95); }
+}
 .features-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 .feature-card { display: grid; gap: 1.5rem; padding: 1.5rem; border: 1px solid var(--color-base-300); border-radius: 1.75rem; background: var(--color-base-100); box-shadow: 0 10px 30px #0001; min-width: 0; }
 .feature-copy { display: flex; flex-direction: column; justify-content: center; gap: 1rem; padding: .5rem; }

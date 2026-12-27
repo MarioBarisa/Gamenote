@@ -1,3 +1,4 @@
+import './admin.test.js';
 import './comparisonShare.test.js';
 import './libraryShare.test.js';
 import './frontend.test.js';
@@ -7,6 +8,10 @@ import './recap.test.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { createApp, nextTick } from 'vue';
+import { createPinia } from 'pinia';
+import { createPersistedState } from 'pinia-plugin-persistedstate';
+import { useThemeStore } from '../../src/stores/theme.js';
 import daisyThemes from 'daisyui/theme/object';
 import { fetchUserRows } from '../../src/services/libraryData.js';
 import { createGameForm, buildGameUpdate, todayISODate, endDateForStatus, changeGameStatus, parseGameDate, resetNewGameDates } from '../../src/services/gameForm.js';
@@ -14,12 +19,42 @@ import { shareLink } from '../../src/services/shareLink.js';
 import { validateBackup } from '../../src/services/backupValidation.js';
 import { getGamerCardStats, PLAYER_TITLES } from '../../src/services/gamerCard.js';
 import { getProfileAchievements } from '../../src/services/profileAchievements.js';
+import { createMomentInbox } from '../../src/services/momentEvents.js';
+import { gameAwards, gameMoment, newAchievements, pendingAwards, celebrateGames, celebrateTotp } from '../../src/services/gameMoments.js';
 import { cardDisplayPalette, CARD_THEMES, signatureForGenre, cardColorValue, loadCardColor, saveCardColor, loadCardTheme, saveCardTheme } from '../../src/services/cardAppearance.js';
 const require = createRequire(import.meta.url);
 const { appApi } = require('../../netlify/functions/lib/_appApi.js');
 const { allowRequest } = require('../../netlify/functions/lib/_requestSafety.js');
 const { avatarImage } = require('../../netlify/functions/lib/_avatarImage.js');
 const { publicAddress, publicImageUrl, publicImageAddresses } = require('../../netlify/functions/lib/_publicImage.js');
+
+test('animacije statusa zadano su isključene i pamte zaseban odabir', async () => {
+  const data = new Map([['gamenote-theme', JSON.stringify({ animationsEnabled: false })]]);
+  const storage = { getItem: key => data.get(key), setItem: (key, value) => data.set(key, value) };
+  function loadTheme() {
+    const pinia = createPinia().use(createPersistedState({ storage }));
+    createApp({}).use(pinia);
+    const theme = useThemeStore(pinia);
+    theme.initTheme();
+    return theme;
+  }
+  assert.equal(loadTheme().statusAnimationsEnabled, false);
+  data.clear();
+  const theme = loadTheme();
+  assert.equal(theme.animationsEnabled, true);
+  assert.equal(theme.statusAnimationsEnabled, false);
+  theme.animationsEnabled = true;
+  await nextTick();
+  const restored = loadTheme();
+  assert.equal(restored.animationsEnabled, true);
+  assert.equal(restored.statusAnimationsEnabled, false);
+  restored.animationsEnabled = false;
+  restored.statusAnimationsEnabled = true;
+  await nextTick();
+  const reopened = loadTheme();
+  assert.equal(reopened.animationsEnabled, false);
+  assert.equal(reopened.statusAnimationsEnabled, true);
+});
 
 test('postignuća koriste pragove mobilne aplikacije', () => {
   assert.equal(getProfileAchievements([]).some(achievement => achievement.unlocked), false);
@@ -448,4 +483,83 @@ test('dijeljenje kopira poveznicu samo kad je potrebno', async context => {
   device.share = () => Promise.reject(new Error('Unavailable'));
   assert.equal(await shareLink(url), true);
   assert.deepEqual(copied, [url, url]);
+});
+
+test('Game moments distinguish additions, status changes and exact completion', () => {
+  const playing = { status: 'playing' };
+  assert.equal(gameMoment(playing), 'added');
+  for (const status of ['backlog', 'playing', 'paused', 'dropped', 'completed', 'wishlist']) {
+    const game = { status };
+    assert.equal(gameMoment(game, { status: status === 'playing' ? 'paused' : 'playing' }), status);
+    assert.equal(gameMoment({ ...game, rating: 5 }, game), null);
+  }
+  const almost = { status: 'completed', progress_value: 999, progress_total: 1000, achievement_percent: 100 };
+  const full = { ...almost, progress_value: 1000 };
+  assert.equal(gameMoment(almost, playing), 'completed');
+  assert.equal(gameMoment({ status: 'completed', achievement_percent: 99.9 }, playing), 'completed');
+  assert.equal(gameMoment({ status: 'completed', achievement_percent: 100 }, playing), 'completed');
+  assert.equal(gameMoment({ ...full, progress_total: 0 }, playing), 'completed');
+  for (const status of ['playing', 'paused', 'backlog', 'wishlist']) {
+    const finished = { ...full, status };
+    assert.equal(gameMoment(finished, almost), status);
+    assert.equal(gameMoment(finished, { ...almost, status }), null);
+    assert.equal(gameMoment(full, finished), 'perfect');
+  }
+  assert.equal(gameMoment(full, almost), 'perfect');
+  assert.equal(gameMoment({ ...full, status: 'dropped' }, almost), 'dropped');
+  assert.equal(gameMoment(full), 'perfect');
+  assert.equal(gameMoment(full, full), null);
+});
+
+test('Only achievements unlocked by the current action appear', () => {
+  const games = Array.from({ length: 50 }, () => ({ status: 'completed', rating: 5, play_time: 60 }));
+  const ids = items => items.map(item => item.id);
+  assert.deepEqual(ids(newAchievements([], games.slice(0, 1))), ['beginner']);
+  assert.deepEqual(ids(newAchievements(games, games, true)), []);
+  assert.deepEqual(ids(newAchievements(games, games, false, true)), ['platinum', 'totp']);
+  assert.deepEqual(ids(newAchievements(games.slice(0, 49), games, true)), ['collector', 'legend', 'platinum']);
+});
+
+test('Batch awards count each confirmed game once, including rows already cached', () => {
+  const first = { id: 1, play_time: 80 };
+  const second = { id: 2, play_time: 20 };
+  const changes = [{ game: first, previous: { id: 1, play_time: 70 } }, { game: second }];
+  for (const library of [[first], [first, second]]) {
+    assert.deepEqual(gameAwards(library, changes, false).map(item => item.id), ['speed']);
+  }
+});
+
+test('Pending moments are delivered once and only to their owner', () => {
+  const inbox = createMomentInbox('a');
+  const received = [];
+  try {
+    celebrateGames('b', [{ game: { id: 2 } }]);
+    celebrateGames('a', [{ game: { id: 1 } }]);
+    celebrateTotp('a', []);
+    inbox.connect(detail => received.push(detail));
+    assert.deepEqual(received.map(event => event.ownerId), ['a', 'a']);
+    assert.equal(received[0].changes[0].game.id, 1);
+    assert.equal(received[1].awards[0].id, 'totp');
+    celebrateTotp('b', []);
+  } finally {
+    inbox.close();
+  }
+  celebrateTotp('a', []);
+  assert.equal(received.length, 2);
+});
+
+test('Two adds sharing a refreshed library cross Collector once', () => {
+  const games = Array.from({ length: 51 }, (_, id) => ({ id }));
+  const actions = games.slice(49).map(game => ({ changes: [{ game }] }));
+  assert.deepEqual(pendingAwards(games, actions).map(item => item.id), ['collector']);
+});
+
+test('A later edit cannot erase an earlier unlock during the same read', () => {
+  const game = { id: 1, play_time: 1 };
+  const milestone = { ...game, play_time: 100 };
+  const actions = [
+    { changes: [{ game: milestone, previous: game }] },
+    { changes: [{ game, previous: milestone }] },
+  ];
+  assert.deepEqual(pendingAwards([game], actions).map(item => item.id), ['speed']);
 });

@@ -16,6 +16,12 @@ const router = createRouter({
   },
   routes: [
     {
+      path: '/admin',
+      name: 'admin',
+      meta: { requiresAuth: true },
+      component: () => import('../views/AdminDashboard.vue')
+    },
+    {
       path: '/',
       name: 'home',
       meta: { skipAuthLoading: true },

@@ -1,7 +1,7 @@
 <template>
   <div class="recap flex flex-col min-h-0 min-w-0 bg-base-100" :class="{ 'recap-backward': backward }" @keydown="navigateKeys">
     <div class="recap-stage relative isolate flex min-h-0 flex-1 flex-col" :data-sky="page">
-      <RecapSky v-if="page !== 'hero'" />
+      <RecapSky :intro="page === 'hero'" />
       <div ref="scroller" class="recap-scroll flex-1 min-h-0 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
         tabindex="0" role="region" :aria-label="heading"
         @touchstart.passive="startSwipe" @touchend.passive="endSwipe" @touchcancel="swipeStart = null">
@@ -10,8 +10,8 @@
           <article :key="page" class="recap-page" :data-page="page">
             <RecapIntro v-if="page === 'hero'" :year="review.year" :preview="review.preview" />
 
-            <div v-else class="recap-content px-5 py-5 sm:px-10 sm:py-7">
-              <h2 class="flex items-center gap-3 text-2xl sm:text-4xl font-black tracking-tight mb-5 text-pretty">
+            <div v-else class="recap-content px-[18px] pt-12 pb-8 sm:px-10 sm:py-7">
+              <h2 class="flex items-center gap-3 text-2xl sm:text-4xl font-black tracking-tight mb-3 sm:mb-5 text-pretty">
                 <span class="recap-emblem"><AchievementIcon :name="icons[page]" class="size-5 sm:size-6" /></span>
                 {{ heading }}
               </h2>
@@ -391,33 +391,29 @@ defineExpose({ focusPage, navigateKeys });
   --recap-ink-2: v-bind('yearColors[2]');
   --recap-ink-3: v-bind('yearColors[3]');
   --recap-slide-offset: 1.25rem;
-  height: min(52rem, 82dvh);
+  height: var(--recap-height, auto);
 }
 .recap-backward { --recap-slide-offset: -1.25rem; }
-@media (width < 64rem) {
-  .recap { height: max(12rem, calc(100dvh - 12.75rem - env(safe-area-inset-bottom, 0px))); }
-}
 .modal-box .recap { height: auto; flex: 1; }
 .recap-scroll { overscroll-behavior: contain; }
 @media (width >= 64rem) {
   .recap-scroll { container-type: size; }
 }
 .recap-page {
-  --accent: var(--recap-ink-0);
+  --accent: var(--chapter);
   min-height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-[data-page="start"], [data-page="taste"] { --accent: var(--recap-ink-1); }
-[data-page="months"], [data-page="surprises"] { --accent: var(--recap-ink-3); }
-[data-page="game"] { --accent: #eab043; }
-[data-sky="start"] { --recap-sky: #16c6c1; --recap-glow: #ffba52; }
-[data-sky="numbers"] { --hill-opacity: .18; --recap-sky: #5588ff; --recap-glow: #38dfed; }
-[data-sky="months"] { --recap-sky: #9465ff; --recap-glow: #ff799a; }
-[data-sky="taste"] { --recap-sky: #e85aac; --recap-glow: #ff9954; }
-[data-sky="surprises"] { --recap-sky: #795bfb; --recap-glow: #43d5d9; }
-[data-sky="game"] { --recap-sky: #f5873c; --recap-glow: #ffc43b; }
-[data-sky="collectible"] { --recap-sky: #5366ed; --recap-glow: #ed79ce; }
+[data-sky] { --chapter: var(--recap-ink-0); }
+[data-sky="start"] { --chapter: light-dark(#00776f, #50e5da); }
+[data-sky="numbers"] { --chapter: light-dark(#245ecd, #78adff); }
+[data-sky="months"] { --chapter: light-dark(#7040bd, #bc95ff); }
+[data-sky="taste"] { --chapter: light-dark(#ab2465, #ff82ba); }
+[data-sky="surprises"] { --chapter: light-dark(#663ad3, #a98cff); }
+[data-sky="game"] { --chapter: light-dark(#995200, #ffbc50); }
+[data-sky="finale"] { --chapter: light-dark(#af490b, #ff9956); }
+[data-sky="collectible"] { --chapter: light-dark(#4052cf, #939fff); }
 .recap-emblem {
   display: grid;
   place-items: center;
@@ -529,7 +525,6 @@ defineExpose({ focusPage, navigateKeys });
 }
 .recap-controls { padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: no-preference) {
-  .recap-stage { transition: --recap-sky .66s ease, --recap-glow .66s ease; }
   .recap-controls button svg { transition: transform .24s ease; }
   .recap-controls button:enabled:hover svg { transform: translateX(3px); }
   .recap-controls button.btn-ghost:enabled:hover svg { transform: translateX(-3px); }

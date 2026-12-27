@@ -27,7 +27,8 @@ import PlayDates from './PlayDates.vue';
 import { t } from '../i18n/index.js';
 import { onUnmounted, reactive, ref, watch } from 'vue';
 import { supabase } from '../supabase.js';
-import { invalidateGames } from '../services/libraryCache.js';
+import { celebrateGames } from '../services/gameMoments.js';
+import { getFreshGames, invalidateGames } from '../services/libraryCache.js';
 import { useUserStore } from '../stores/user.js';
 import { createGameForm, buildGameUpdate, progressModeForPlatform, changeGameStatus } from '../services/gameForm.js';
 import { listGroups, addGameToGroup } from '../services/groupsApi.js';
@@ -68,6 +69,7 @@ async function save() {
     const payload = { ...buildGameUpdate(form), user_id: ownerId };
     for (const key of ['game_api_id', 'image_url', 'background_image', 'description', 'metacritic_score', 'esrb_rating', 'release_date', 'website_url', 'developers', 'genres_list', 'platforms_list', 'publishers_list', 'screenshot_urls', 'series_games']) payload[key] = source.value[key] ?? null;
     if (current !== revision || userStore.user?.id !== ownerId) return;
+    const library = getFreshGames(ownerId, { requireRealtime: false });
     const { data, error: failure } = await supabase.from('games').insert([payload]).select('id').single();
     if (failure) {
       if (current === revision) error.value = failure.code ? t('addSharedGameModal.theGameCouldntBeSaved') : failure.message || t('addSharedGameModal.theGameCouldntBeSaved');
@@ -75,6 +77,7 @@ async function save() {
     }
     if (current !== revision || userStore.user?.id !== ownerId) return;
     invalidateGames(ownerId);
+    if (data?.id) celebrateGames(ownerId, [{ game: { ...payload, id: data.id } }], library);
     added.value = true;
     emit('added', { id: data.id, source: source.value });
     let failedGroups = false;

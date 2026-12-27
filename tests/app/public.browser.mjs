@@ -101,11 +101,41 @@ try {
       await expect(page.locator('.hero-content')).not.toContainText('Steam');
       if (enabled) {
         const logo = page.locator('.hero-content img[alt="Gamenote"]');
+        if (width === 320) {
+          await logo.click({ clickCount: 3 });
+          await expect(page.locator('.hero-content .hello')).toHaveCount(0);
+          await expect(page.locator('.hero-content .hint svg')).toHaveCount(4);
+          await expect(page.locator('.hero-content .hint')).toHaveCount(0);
+          const box = await logo.boundingBox();
+          assert.ok(box.y >= 0 && box.x + box.width <= width);
+        }
+        const restingWidth = (await logo.boundingBox()).width;
+        const hello = page.locator('.hero-content .hello');
+        await logo.click({ clickCount: 5 });
+        await expect(hello).toBeVisible();
+        await expect(hello).toHaveJSProperty('naturalWidth', 224);
+        await expect.poll(async () => {
+          const mascot = await hello.boundingBox();
+          const box = await logo.boundingBox();
+          const overlap = mascot.x + mascot.width - box.x;
+          return mascot.x >= 0 && overlap > 0 && overlap < mascot.width * .1 &&
+            box.x + box.width <= width && Math.abs(mascot.height - box.height) < 1 &&
+            Math.abs(mascot.y + mascot.height / 2 - box.y - box.height / 2) < 1;
+        }).toBe(true);
+        await expect(hello).toHaveCount(0, { timeout: 3500 });
+        if (width === 390) {
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          await logo.click({ clickCount: 5 });
+          await expect(hello).toHaveCount(0);
+          await page.emulateMedia({ reducedMotion: 'no-preference' });
+        }
+        await expect.poll(async () => (await logo.boundingBox()).width).toBe(restingWidth);
         const before = await logo.boundingBox();
         await logo.hover();
         const after = await logo.boundingBox();
         assert.ok(Math.abs(after.width - before.width) < .1);
         assert.ok(Math.abs(after.height - before.height) < .1);
+        assert.ok(after.width <= (width >= 768 ? 384 : 256));
       }
 
       await expect(page.locator('.preview-game')).toHaveCount(3);

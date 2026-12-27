@@ -66,6 +66,7 @@ import { GAME_STATUS } from '../constants/gameStatus';
 import { fetchSteamLibrary, fetchSteamAchievements, loadSteamSnapshot, saveSteamSnapshot, clearSteamSnapshot } from '../services/steamService';
 import { loadSteamLibraryRows, buildSteamPatch, buildSteamRow } from '../services/steamImport';
 import { fetchUserRows } from '../services/libraryData';
+import { celebrateGames } from '../services/gameMoments.js';
 import { invalidateGames } from '../services/libraryCache.js';
 import { loadImporterMetadata } from '../services/importerMetadata';
 import { resolveImporterGame, loadImporterChoices, saveImporterChoices } from '../services/importerResolution';
@@ -249,6 +250,8 @@ async function saveSelected(existing) {
   if (!toSave.length) return;
   const signal = startOperation(existing ? 'sync' : 'import');
   total.value = toSave.length;
+  const changes = [];
+  let rows;
   const pending = new Set(toSave.map(game => String(game.appId)));
   let saved = 0;
   let unavailable = 0;
@@ -257,7 +260,7 @@ async function saveSelected(existing) {
   const unresolved = [];
   try {
     // Ponovna provjera sprječava ponovljeni uvoz.
-    const rows = await loadSteamLibraryRows(supabase, currentUserId, signal);
+    rows = await loadSteamLibraryRows(supabase, currentUserId, signal);
     checkActive(signal);
     const targets = new Set();
     if (existing) {
@@ -305,6 +308,7 @@ async function saveSelected(existing) {
           if (!signal.aborted) errorMessage.value = t('steamImporter.theGameIsNoLonger');
           return;
         }
+        changes.push({ game: { ...match.row, ...patch }, previous: match.row });
       } else {
         const metadata = await loadImporterMetadata(gamesApi, game.name);
         if (!metadata) { missingMetadata.push(game.name); done.value++; continue; }
@@ -324,6 +328,7 @@ async function saveSelected(existing) {
         invalidateGames(currentUserId);
         checkActive(signal);
         rows.push({ ...row, id: data.id });
+        changes.push({ game: rows.at(-1) });
         if (match.separate) {
           choices.value[game.appId] = { mode: 'separate', entryId: data.id };
           saveImporterChoices(currentUserId, 'steam', choices.value);
@@ -347,6 +352,7 @@ async function saveSelected(existing) {
     }
   } finally {
     if (!signal.aborted) {
+      celebrateGames(currentUserId, changes, rows);
       outcome.value = { existing, saved, pending };
       notice.value = t('steamImporter.selectedGamesProgress', [existing ? t('steamImporter.synced') : t('steamImporter.imported'), saved, toSave.length]);
       const warnings = [];

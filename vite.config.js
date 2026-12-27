@@ -137,18 +137,19 @@ function webAuthDevServer(env) {
   };
 }
 
-function mfaRecoveryDevServer(env) {
+function accountDevServer(name, env) {
   const require = createRequire(import.meta.url);
-  const handler = require('./netlify/functions/mfa-recovery.js').createHandler(env);
+  const handler = require(`./netlify/functions/${name}.js`).createHandler(env);
+  const limit = name === 'admin' ? 2048 : 1024;
   return {
-    name: 'mfa-recovery-dev-server',
+    name: `${name}-dev-server`,
     configureServer(server) {
-      server.middlewares.use('/.netlify/functions/mfa-recovery', async (req, res) => {
+      server.middlewares.use(`/.netlify/functions/${name}`, async (req, res) => {
         let body = '';
         if (req.method === 'POST') {
           for await (const chunk of req) {
             body += chunk;
-            if (body.length > 1024) {
+            if (body.length > limit) {
               res.writeHead(413, { 'content-type': 'application/json', 'cache-control': 'no-store' });
               return res.end(JSON.stringify({ error: 'request' }));
             }
@@ -201,9 +202,9 @@ function libraryCardDevServer(env) {
           group: searchParams.get('group'),
           compare: searchParams.get('compare'),
           metadata: searchParams.get('format') === 'metadata',
-          renderGroup: async (username, name, count) => {
+          renderGroup: async (...args) => {
             const renderer = await server.ssrLoadModule('/scripts/render-library-card.js');
-            return renderer.renderGroupCard(username, name, count);
+            return renderer.renderGroupCard(...args);
           },
           render: async (header, avatar) => {
             const renderer = await server.ssrLoadModule('/scripts/render-library-card.js');
@@ -244,7 +245,8 @@ export default defineConfig(({ mode }) => ({
     libraryCardDevServer({ ...loadEnv(mode, process.cwd(), ''), ...process.env }),
     appApiDevServer({ ...loadEnv(mode, process.cwd(), ''), ...process.env }),
     webAuthDevServer({ ...loadEnv(mode, process.cwd(), ''), ...process.env }),
-    mfaRecoveryDevServer({ ...loadEnv(mode, process.cwd(), ''), ...process.env }),
+    accountDevServer('mfa-recovery', { ...loadEnv(mode, process.cwd(), ''), ...process.env }),
+    accountDevServer('admin', { ...loadEnv(mode, process.cwd(), ''), ...process.env }),
     steamDevServer({ ...loadEnv(mode, process.cwd(), ''), ...process.env }),
   ],
   // Izbjegni zastarjeli cache TCG modula.

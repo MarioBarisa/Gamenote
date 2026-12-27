@@ -124,7 +124,7 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
     await expect(page.locator('.gamer-card > svg')).toHaveAttribute('viewBox', width < 560 ? '0 0 600 540' : '0 0 960 600');
     const toolbar = page.locator('.public-library .library-toolbar');
     assert.ok((await toolbar.boundingBox()).height < 180);
-    await expect(toolbar.getByRole('link', { name: 'Dodaj u Gamenote', exact: true })).toHaveCount(0);
+    await expect(toolbar.getByRole('link', { name: 'Dodaj igru', exact: true })).toHaveCount(0);
     await expect(page.getByRole('note')).toBeVisible();
     assert.equal(await page.locator('header').getByText('Napravi profil ili se prijavi kako bi dobio puno iskustvo!').count(), 0);
     const position = await page.locator('.tcg-toggle').evaluate(el => !!el.closest('.library-toolbar') && !!el.parentElement.querySelector('input[type=text]') && !!el.parentElement.querySelector('select'));
@@ -646,8 +646,14 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
       assert.equal(await page.evaluate(async () => (await import('/src/stores/theme.js')).useThemeStore().tcgMode), false);
       for (const width of [320, 390, 1440]) {
         await page.setViewportSize({ width, height: 1000 });
+        if (width < 640) {
+          const title = await page.locator('.games-list h1').boundingBox();
+          const share = await shareButton.boundingBox();
+          assert.ok(title.x + title.width < share.x && share.x + share.width <= width);
+          assert.ok(Math.abs(title.y + title.height / 2 - share.y - share.height / 2) < 1);
+        }
         const tcgBounds = await page.locator('.library-toolbar-actions .tcg-toggle').boundingBox();
-        const addBounds = await page.locator('.library-toolbar-actions').getByRole('link', { name: 'Dodaj u Gamenote', exact: true }).boundingBox();
+        const addBounds = await page.locator('.library-toolbar-actions').getByRole('link', { name: 'Dodaj igru', exact: true }).boundingBox();
         assert.ok(tcgBounds.x + tcgBounds.width < addBounds.x);
         assert.ok(Math.abs(tcgBounds.y - addBounds.y) < 1);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

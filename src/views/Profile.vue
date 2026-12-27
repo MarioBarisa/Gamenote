@@ -28,7 +28,7 @@
                 <input id="profile-email" type="email" :value="userStore.user?.email"
                   class="input input-bordered w-full opacity-50" disabled />
               </div>
-              <div class="profile-identity-actions flex items-center gap-2 min-w-0">
+              <div class="profile-identity-actions min-h-11 flex items-center gap-2 min-w-0">
                 <ProfileInfoButton :avatar-url="profileForm.avatarUrl" @avatar-saved="profileForm.avatarUrl = $event" />
                 <LibraryShareButton settings />
               </div>
@@ -44,7 +44,7 @@
         <section class="card bg-base-200 profile-security" aria-labelledby="profile-security-title">
           <div class="card-body">
             <h2 id="profile-security-title" class="text-lg sm:text-xl font-semibold mb-4">{{ $t('profile.security') }}</h2>
-            <ProfileMfa />
+            <ProfileMfa @activated="onTotpActivated" />
             <form class="profile-form" method="post" @submit.prevent="updatePassword">
               <div class="form-control">
                 <label for="profile-new-password" class="label mb-1">{{ $t('common.newPassword') }}</label>
@@ -310,19 +310,16 @@
 <script>
 import PasswordField from '../components/PasswordField.vue';
 import { formatLocale, t } from '../i18n/index.js';
-import ProfileInfoButton from '../components/ProfileInfoButton.vue';
-import LibraryShareButton from '../components/LibraryShareButton.vue';
 import RecapEntry from '../components/RecapEntry.vue';
 import { usePageTitle } from '../composables/usePageTitle';
 import { disconnectPsn } from '../services/psnService';
 import { clearImporterChoices } from '../services/importerResolution';
 import { fetchUserRows } from '../services/libraryData';
 import { localAvatar } from '../services/safeContent';
-import { ref, reactive, onMounted, computed, onUnmounted, watch, nextTick } from 'vue';
+import { defineAsyncComponent, ref, reactive, onMounted, computed, watch, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { useUserStore } from '../stores/user';
 import { supabase } from '../supabase';
-import Chart from '../services/chartSetup.js';
 import GamenoteBanner from '../components/GamenoteBanner.vue';
 import GamerCard from '../components/GamerCard.vue';
 import CardThemePicker from '../components/CardThemePicker.vue';
@@ -332,10 +329,15 @@ import ProfileMfa from '../components/ProfileMfa.vue';
 import MfaCodeInput from '../components/MfaCodeInput.vue';
 import MfaDialog from '../components/MfaDialog.vue';
 import { verifyTotp } from '../services/mfa.js';
+import { celebrateTotp } from '../services/gameMoments.js';
 import { getProfileAchievements } from '../services/profileAchievements.js';
 import { getGamerCardStats, PLAYER_TITLES, formatCardNumber } from '../services/gamerCard.js';
 import { SIGNATURE_THEMES, GENRE_THEMES, signatureForGenre, cardColorValue, cardColorHex, validCardColor, loadCardColor, saveCardColor, loadCardTheme, saveCardTheme } from '../services/cardAppearance.js';
 
+
+const ProfileInfoButton = defineAsyncComponent(() => import('../components/ProfileInfoButton.vue'));
+
+const LibraryShareButton = defineAsyncComponent(() => import('../components/LibraryShareButton.vue'));
 
 export default {
   components: { PasswordField, ProfileInfoButton, LibraryShareButton, RecapEntry, GamenoteBanner, GamerCard, CardThemePicker, CardThemePreview,
@@ -354,8 +356,6 @@ export default {
     const passwordFactorId = ref('');
     const totpFactors = computed(() => userStore.user?.factors?.filter(
       factor => factor.factor_type === 'totp' && factor.status === 'verified') || []);
-    const genreChartRef = ref(null);
-    const platformChartRef = ref(null);
     const gamingCardRef = ref(null);
     const exporting = ref(false);
     const cardColor = ref(loadCardColor(userStore.user?.id));
@@ -409,10 +409,6 @@ export default {
     });
     const profileImageFailed = ref(false);
     const fallbackAvatar = computed(() => localAvatar(userStore.user?.user_metadata?.name));
-    let genreChart = null;
-    let platformChart = null;
-    
-    
     const profileForm = reactive({
       name: userStore.user?.user_metadata?.name || '',
       avatarUrl: userStore.user?.user_metadata?.avatar_url || ''
@@ -470,30 +466,6 @@ export default {
       if (statistics.value.totalGames === 0) return '0';
       return Math.round(statistics.value.totalPlayTime / statistics.value.totalGames);
     });
-    
-    const genreData = computed(() => {
-      const genreCount = {};
-      games.value.forEach(game => {
-        if (game.genre) {
-          game.genre.split(',').forEach(g => {
-            const genre = g.trim();
-            genreCount[genre] = (genreCount[genre] || 0) + 1;
-          });
-        }
-      });
-      return genreCount;
-    });
-    
-    const platformData = computed(() => {
-      const platformCount = {};
-      games.value.forEach(game => {
-        if (game.platform) {
-          platformCount[game.platform] = (platformCount[game.platform] || 0) + 1;
-        }
-      });
-      return platformCount;
-    });
-    
     
     const showToast = (message, type = 'success') => {
       toast.message = message;
@@ -607,60 +579,6 @@ export default {
       return new Date(dateString).toLocaleDateString(formatLocale.value);
     };
     
-    const renderCharts = () => {
-      if (games.value.length === 0) return;
-      
-      // Grafikon žanrova --> MAKNUO SAM
-      if (genreChartRef.value && Object.keys(genreData.value).length) {
-        if (genreChart) genreChart.destroy();
-        
-        genreChart = new Chart(genreChartRef.value, {
-          type: 'doughnut',
-          data: {
-            labels: Object.keys(genreData.value),
-            datasets: [{
-              data: Object.values(genreData.value),
-              backgroundColor: [
-                '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF', 
-                '#FF9F40', '#8C9EFF', '#69F0AE', '#FFD54F', '#7986CB'
-              ]
-            }]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false
-          }
-        });
-      }
-      
-      // Grafikon platforma  --> MAKNUO SAM
-      if (platformChartRef.value && Object.keys(platformData.value).length) {
-        if (platformChart) platformChart.destroy();
-        
-        platformChart = new Chart(platformChartRef.value, {
-          type: 'bar',
-          data: {
-            labels: Object.keys(platformData.value),
-            datasets: [{
-              label: t('common.gameCount'),
-              data: Object.values(platformData.value),
-              backgroundColor: '#36A2EB'
-            }]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-              y: {
-                beginAtZero: true,
-                ticks: { precision: 0 }
-              }
-            }
-          }
-        });
-      }
-    };
-    
     const loadError = ref('');
     const fetchGames = async () => {
       loadError.value = '';
@@ -671,7 +589,6 @@ export default {
       try {
         const data = await fetchUserRows(supabase, 'games', userStore.user.id);
         games.value = data || [];
-        renderCharts();
       } catch (error) {
         loadError.value = error.message || t('common.theLibraryCouldntBeLoaded');
       } finally {
@@ -679,14 +596,16 @@ export default {
       }
     };
     
+    let gamesReady;
     onMounted(() => {
-      fetchGames();
+      gamesReady = fetchGames();
     });
-    
-    onUnmounted(() => {
-      if (genreChart) genreChart.destroy();
-      if (platformChart) platformChart.destroy();
-    });
+
+    const onTotpActivated = async () => {
+      const ownerId = userStore.user?.id;
+      await gamesReady;
+      if (ownerId && ownerId === userStore.user?.id) celebrateTotp(ownerId, games.value);
+    };
     
     const achievements = computed(() => getProfileAchievements(games.value, totpFactors.value.length > 0));
 
@@ -804,6 +723,7 @@ export default {
       passwordCode,
       passwordCodeError,
       passwordFactorId,
+      onTotpActivated,
       totpFactors,
       closePasswordVerification,
       verifyPasswordChange,
@@ -853,10 +773,6 @@ export default {
       statistics,
       recentGames,
       averagePlayTime,
-      genreData,
-      platformData,
-      genreChartRef,
-      platformChartRef,
       games,
       gamingCardRef,
       exporting,

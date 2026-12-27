@@ -36,7 +36,7 @@ export function normalizeSteamGames(games) {
 }
 
 export async function loadSteamLibraryRows(database, userId, signal) {
-  return fetchUserRows(database, 'games', userId, { columns: 'id,title,platform,website_url', signal });
+  return fetchUserRows(database, 'games', userId, { columns: 'id,title,platform,website_url,status,rating,play_time,progress_mode,progress_value,progress_total,achievement_percent', signal });
 }
 
 export function matchSteamGame(rows, game) {

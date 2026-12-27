@@ -170,7 +170,7 @@ import { useCardSizeStore } from '../stores/cardSize';
 import { useThemeStore } from '../stores/theme';
 import { ref, watch } from 'vue';
 import { cardProgress } from '../services/cardProgress.js';
-import { GAME_STATUS_MAP } from '../constants/gameStatus';
+import { GAME_STATUS_MAP, GAME_STATUS_BADGE_CLASS } from '../constants/gameStatus';
 import PlatformIcon from './PlatformIcon.vue';
 import GenreIcon from './GenreIcon.vue';
 import { ensureHoverTilt, tiltAttributes } from '../services/hoverTilt.js';
@@ -317,15 +317,7 @@ export default {
       return GAME_STATUS_MAP[this.gameStatus]?.label || this.gameStatus;
     },
     statusBadgeClass() {
-      const classMap = {
-        'playing': 'badge-primary',
-        'paused': 'badge-warning',
-        'completed': 'badge-success',
-        'dropped': 'badge-error',
-        'backlog': 'badge-ghost',
-        'wishlist': 'badge-accent'
-      };
-      return classMap[this.gameStatus] || 'badge-neutral';
+      return GAME_STATUS_BADGE_CLASS[this.gameStatus] || 'badge-neutral';
     }
   },
   methods: {

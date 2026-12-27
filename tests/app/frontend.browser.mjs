@@ -22,6 +22,7 @@ export async function checkFrontend(browser, origin, artifacts) {
   rows[5].progress_value = 40; rows[5].rating = 5;
   const catalog = { id: 42, name: 'Katalog igra', background_image: poster, released: '2025-01-01', platforms: [{ platform: { name: 'PC' } }], genres: [] };
   let gameReads = 0;
+  let statsRequest;
   let iconRequests = 0;
   const page = await context.newPage();
   const errors = [];
@@ -47,6 +48,7 @@ export async function checkFrontend(browser, origin, artifacts) {
     if (url.hostname === 'supabase.audit.test') {
       const games = url.pathname.endsWith('/games');
       if (games) gameReads++;
+      if (games && statsRequest) await statsRequest.promise;
       if (games && route.request().method() === 'POST') return route.fulfill({ status: 400, json: { message: 'Testna greška spremanja' } });
       if (url.pathname.endsWith('/groups') && url.searchParams.get('id') === 'eq.frontend-group') return route.fulfill({ json: { id: 'frontend-group', name: 'Testna grupa', type: 'collection' } });
       if (url.pathname.endsWith('/game_groups') && url.searchParams.get('group_id') === 'eq.frontend-group') return route.fulfill({ json: [{ id: 'frontend-link', games: rows[0] }] });
@@ -613,8 +615,18 @@ export async function checkFrontend(browser, origin, artifacts) {
     rows[7].status = 'dropped';
     rows[7].start_date = '2023-12-31';
     rows[7].end_date = '2024-01-01T00:00:00Z';
-    await navigate('/stats');
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    statsRequest = Promise.withResolvers();
+    try {
+      await navigate('/stats');
+      await expect(page.locator('.stats-page .skeleton').first()).toBeVisible();
+      assert.ok((await page.locator('footer').boundingBox()).y >= page.viewportSize().height);
+    } finally {
+      statsRequest.resolve();
+      statsRequest = null;
+    }
     await expect(page.locator('canvas').first()).toHaveAttribute('aria-label', 'Igre kroz vrijeme');
+    await expect(page.getByRole('progressbar', { name: 'Completed' })).toHaveAttribute('aria-valuenow', /\d+/);
     await page.getByText('Podaci grafova', { exact: true }).click();
     await expect(page.getByRole('table').first()).toBeVisible();
     const timelineTable = page.getByRole('table', { name: 'Igre kroz vrijeme', exact: true });

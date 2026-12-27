@@ -7,6 +7,15 @@ export const GAME_STATUS = [
   { key: 'wishlist', label: 'Wishlist' }
 ];
 
+export const GAME_STATUS_BADGE_CLASS = {
+  backlog: 'badge-ghost',
+  playing: 'badge-primary',
+  completed: 'badge-success',
+  paused: 'badge-warning',
+  dropped: 'badge-error',
+  wishlist: 'badge-accent'
+};
+
 export const GAME_STATUS_SELECT_CLASS = {
   backlog: 'text-base-content',
   playing: 'text-primary',

@@ -9,6 +9,22 @@
     <div class="card bg-base-200">
       <div class="card-body">
         <LanguageSwitcher />
+        <label class="mt-3 flex cursor-pointer items-center justify-between gap-4 border-t border-base-content/10 pt-4">
+          <span>
+            <span class="block text-lg font-semibold">{{ $t('themeSettings.animations') }}</span>
+            <span class="block text-sm text-base-content/75">{{ $t('themeSettings.animationsHint') }}</span>
+          </span>
+          <input type="checkbox" class="toggle toggle-primary shrink-0" v-model="themeStore.animationsEnabled"
+            :aria-label="$t('themeSettings.animations')" />
+        </label>
+        <label class="mt-2 flex cursor-pointer items-center justify-between gap-4 border-t border-base-content/10 pt-4">
+          <span>
+            <span class="block text-lg font-semibold">{{ $t('themeSettings.statusAnimations') }}</span>
+            <span class="block text-sm text-base-content/75">{{ $t('themeSettings.statusAnimationsHint') }}</span>
+          </span>
+          <input type="checkbox" class="toggle toggle-primary shrink-0" v-model="themeStore.statusAnimationsEnabled"
+            :aria-label="$t('themeSettings.statusAnimations')" />
+        </label>
       </div>
     </div>
 

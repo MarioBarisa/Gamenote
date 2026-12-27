@@ -1,5 +1,5 @@
 <template>
-  <AppModal :label="$t('recap.edition', { year: recap.year })" @close="$emit('close')" @keydown="experience?.navigateKeys($event)">
+  <AppModal class="recap-dialog" :label="$t('recap.edition', { year: recap.year })" @close="$emit('close')" @keydown="experience?.navigateKeys($event)">
     <div class="modal-box recap-box flex flex-col w-full max-w-3xl p-0 lg:max-w-[52rem]">
       <header class="recap-header flex shrink-0 items-center justify-between gap-3 px-4 py-2 sm:px-6 border-b border-base-300">
         <RouterLink v-if="slug" class="link text-sm" :to="{ name: 'recap', params: { username: slug } }" @click="$emit('close')">
@@ -56,7 +56,8 @@ if (user.user?.id) {
   .recap-box { height: min(55rem, calc(100dvh - 1.5rem)); }
 }
 @media (width < 640px) {
-  .recap-box { height: 100dvh; width: 100vw; max-height: 100dvh; max-width: 100vw; margin: 0; border-radius: 0; }
+  .recap-dialog { width: 100vw; overflow: hidden; }
+  .recap-box { height: 100dvh; width: 100%; max-height: 100dvh; max-width: 100%; margin: 0; border-radius: 0; }
   .recap-header { padding-top: max(.5rem, env(safe-area-inset-top)); }
 }
 @media (prefers-reduced-motion: reduce) {

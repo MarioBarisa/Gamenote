@@ -15,7 +15,7 @@ const PLATFORM_ICONS = {
   'xbox series x/s': 'simple-icons:xbox',
   'xbox one': 'simple-icons:xbox',
   'nintendo switch': 'simple-icons:nintendoswitch',
-  'nintendo switch 2': 'simple-icons:nintendoswitch',
+  'nintendo switch 2': 'gamenote:switch2',
   'ios': 'simple-icons:apple',
   'ios/tvos': 'simple-icons:apple',
   'apple': 'simple-icons:apple',

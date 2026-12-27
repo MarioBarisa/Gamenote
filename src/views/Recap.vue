@@ -1,7 +1,7 @@
 <template>
   <section class="mx-auto max-w-4xl sm:my-8 min-w-0">
     <h1 class="sr-only">{{ $t('recap.title') }}</h1>
-    <div class="rounded-box bg-base-100 shadow-xl overflow-hidden">
+    <div class="recap-frame rounded-box bg-base-100 shadow-xl overflow-hidden">
       <RecapExperience v-if="isOwner && recap.review" :review="recap.review"
         :account-label="accountLabel" :avatar-url="user.user?.user_metadata?.avatar_url" />
       <RecapState v-else :state="isOwner ? recap.reviewState : state" @retry="retry" />
@@ -63,3 +63,13 @@ watch([() => user.user?.id, () => route.params.username, () => recap.year, attem
     }
   }, { immediate: true, flush: 'sync' });
 </script>
+
+<style scoped>
+.recap-frame {
+  --recap-height: min(52rem, 82dvh);
+  min-height: var(--recap-height);
+}
+@media (width < 64rem) {
+  .recap-frame { --recap-height: max(12rem, calc(100dvh - 12.75rem - env(safe-area-inset-bottom, 0px))); }
+}
+</style>

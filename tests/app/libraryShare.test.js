@@ -1,4 +1,5 @@
 import test from 'node:test';
+import sharp from 'sharp';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { normalizeUsername, usernameError } from '../../src/constants/libraryShare.js';
@@ -118,8 +119,12 @@ test('Vite vraća metapodatke i PNG odabrane javne grupe', async context => {
   const group = '00000000-0000-4000-8000-0123456789ab';
   context.mock.method(globalThis, 'fetch', async (url, init) => {
     assert.equal(url, env.VITE_SUPABASE_URL + '/rest/v1/rpc/get_public_library');
-    const { p_section } = JSON.parse(init.body);
+    const { p_section, p_options } = JSON.parse(init.body);
     if (p_section === 'header') return Response.json({ username: 'player-a', share_scope: 'library' });
+    if (p_section === 'games') {
+      assert.deepEqual(p_options, { group, sort: 'rating' });
+      return Response.json({ items: [] });
+    }
     assert.equal(p_section, 'groups');
     return Response.json({ items: [{ id: group, name: 'Forza', game_count: 3 }], total: 1 });
   });
@@ -136,4 +141,44 @@ test('Vite vraća metapodatke i PNG odabrane javne grupe', async context => {
   assert.equal(png.status, 200);
   assert.equal(png.headers.get('content-type'), 'image/png');
   assert.equal(Buffer.from(await png.arrayBuffer()).toString('ascii', 1, 4), 'PNG');
+});
+
+test('Kartica grupe koristi samo javne naslovnice i odbacuje zastarjelu sliku', async () => {
+  const group = '00000000-0000-4000-8000-0123456789ab';
+  const items = Array.from({ length: 6 }, (_, index) => ({ image_url: 'https://covers.test/' + index }));
+  const red = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#ff0000' } }).webp().toBuffer();
+  const requests = [];
+  let change = false;
+  let rendered;
+  const get = () => libraryCard('GET', 'player-a', {
+    env, group,
+    fetch: async (url, init) => {
+      const { p_section, p_options } = JSON.parse(init.body);
+      if (p_section === 'header') return Response.json({ username: 'player-a', share_scope: 'library' });
+      if (p_section === 'groups') return Response.json({ items: [{ id: group, name: 'Favoriti', game_count: 6 }] });
+      assert.equal(p_section, 'games');
+      assert.deepEqual(p_options, { group, sort: 'rating' });
+      return Response.json({ items });
+    },
+    fetchImage: async url => {
+      requests.push(url);
+      if (url.endsWith('/1')) throw new Error('Nedostupna slika');
+      return new Response(red, { headers: { 'content-type': 'image/webp' } });
+    },
+    renderGroup: async (username, name, count, posters, background) => {
+      rendered = { username, name, count, posters, background };
+      if (change) items[0] = { image_url: 'https://covers.test/new' };
+      return '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"/>';
+    },
+  });
+  assert.equal((await get()).status, 200);
+  assert.deepEqual(requests, items.slice(0, 5).map(game => game.image_url));
+  assert.equal(rendered.count, 6);
+  assert.equal(rendered.posters.length, 4);
+  assert.match(rendered.posters[0].image, /^data:image\/png;base64,/);
+  const [r, g, b] = await sharp(Buffer.from(rendered.background.split(',')[1], 'base64'))
+    .extract({ left: 270, top: 100, width: 1, height: 1 }).raw().toBuffer();
+  assert.ok(r > g && r > b);
+  change = true;
+  assert.equal((await get()).status, 404);
 });

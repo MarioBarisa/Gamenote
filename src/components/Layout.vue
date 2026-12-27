@@ -52,7 +52,7 @@
           <div class="navbar-end">
             <div class="flex items-center gap-3">
               <span class="hidden sm:block text-sm font-medium">{{ userName }}</span>
-              <details class="dropdown dropdown-end" ref="profileDropdown">
+              <details class="dropdown dropdown-end" ref="profileDropdown" @toggle="checkAdminAccess">
                 <summary :aria-label="$t('layout.profileMenu')"
                   class="btn btn-ghost btn-circle avatar"
                 >
@@ -81,6 +81,14 @@
                     <router-link to="/importers" @click="closeProfileDropdown">
                       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                       {{ $t('layout.import') }}
+                    </router-link>
+                  </li>
+                  <li v-if="adminAccess">
+                    <router-link to="/admin" @click="closeProfileDropdown">
+                      <svg aria-hidden="true" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                        <path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M8 12l3 3 5-6" />
+                      </svg>
+                      {{ $t('admin.title') }}
                     </router-link>
                   </li>
                   <li>
@@ -166,12 +174,12 @@
     </nav>
     <!-- FOOTER -->
     <div :class="['sm:mt-8', isLoggedIn ? 'pb-28 lg:pb-0' : '']">
-      <footer class="footer sm:footer-horizontal bg-base-200 text-base-content gap-x-8 gap-y-4 px-5 py-4 sm:gap-y-5 sm:px-10 sm:py-6 border-t border-base-300">
+      <footer class="relative footer sm:footer-horizontal bg-base-200 text-base-content gap-x-8 gap-y-4 px-5 py-4 sm:gap-y-5 sm:px-10 sm:py-6 border-t border-base-300">
         <aside class="gap-2.5 sm:gap-2">
-          <router-link to="/" :aria-label="$t('common.gamenoteHome')">
+          <LogoSurprise>
             <img :src="footerBannerUrl" width="3697" height="722" loading="lazy" decoding="async" class="hidden sm:block h-10 w-auto" alt="Gamenote" />
             <img :src="footerBannerUrl" width="3697" height="722" loading="lazy" decoding="async" class="sm:hidden w-3/4 max-w-56 h-auto" alt="Gamenote" />
-          </router-link>
+          </LogoSurprise>
           <p class="text-xs sm:text-sm text-base-content/70 max-w-xs">
             {{ $t('layout.yourGamingJournal') }}
             <br />{{ $t('layout.trackRateAndShare') }}
@@ -216,6 +224,7 @@
           <p class="text-[11px] sm:text-xs text-base-content/60">© 2026 Gamenote - <a href="https://barisa.me" target="_blank" rel="noopener noreferrer" class="link link-hover">Mario Bariša</a>{{ $t('layout.allRightsReserved') }}</p>
         </nav>
       </footer>
+      <GameMoments v-if="inbox" :key="userStore.user.id" :inbox="inbox" />
     </div>
 
     <AppModal v-if="showLogoutModal" :label="$t('layout.signOut')" @close="closeLogoutModal">
@@ -236,6 +245,8 @@
 </template>
 
 <script>
+import { createMomentInbox } from '../services/momentEvents.js';
+import LogoSurprise from './LogoSurprise.vue';
 import PageActions from './PageActions.vue';
 import { t } from '../i18n/index.js';
 import { useDropdown } from '../composables/useDropdown.js';
@@ -245,21 +256,48 @@ import CollectionNavIcon from './CollectionNavIcon.vue';
 import KoFiBadge from './KoFiBadge.vue';
 import LanguageSwitcher from './LanguageSwitcher.vue';
 import ProfileAvatar from './ProfileAvatar.vue';
-import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
+import { computed, defineAsyncComponent, ref, shallowRef, watch, onMounted, onUnmounted } from 'vue';
 import { useUserStore } from '../stores/user';
 import { useThemeStore } from '../stores/theme';
 import { useRouter, useRoute } from 'vue-router';
 import bannerLightUrl from '../assets/newAssets/GamenoteBannerLightMode.webp';
 import bannerDarkUrl from '../assets/newAssets/GamenoteBannerDarkMode.webp';
 
+const GameMoments = defineAsyncComponent(() => import('./GameMoments.vue'));
+
 export default {
-  components: { PageActions, AppModal, CollectionNavIcon, GamenoteLogo, ProfileAvatar, KoFiBadge, LanguageSwitcher },
+  components: { LogoSurprise, GameMoments, PageActions, AppModal, CollectionNavIcon, GamenoteLogo, ProfileAvatar, KoFiBadge, LanguageSwitcher },
   setup() {
     const userStore = useUserStore();
     const themeStore = useThemeStore();
+    const inbox = shallowRef(null);
+    watch(() => userStore.user?.id, (id, _, onCleanup) => {
+      inbox.value = id ? createMomentInbox(id) : null;
+      if (inbox.value) onCleanup(inbox.value.close);
+    }, { immediate: true, flush: 'sync' });
     const router = useRouter();
     const route = useRoute();
     const { dropdown: profileDropdown, close: closeProfileDropdown } = useDropdown();
+    const adminAccess = ref(false);
+    let accessCheck;
+    function clearAccess() {
+      accessCheck?.abort();
+      adminAccess.value = false;
+    }
+    watch(() => userStore.user, clearAccess, { flush: 'sync' });
+    onUnmounted(clearAccess);
+    async function checkAdminAccess() {
+      clearAccess();
+      const user = userStore.user;
+      if (!profileDropdown.value?.open || !user?.factors?.some(f => f.factor_type === 'totp' && f.status === 'verified')) return;
+      accessCheck = new AbortController();
+      const { signal } = accessCheck;
+      try {
+        const { requestAdmin } = await import('../services/adminApi.js');
+        const result = await requestAdmin(user.id, 'access', {}, signal);
+        if (!signal.aborted) adminAccess.value = ['owner', 'admin'].includes(result.role);
+      } catch { /* Bez potvrde nema poveznice. */ }
+    }
     const isCompact = ref(false);
     const showLogoutModal = ref(false);
     let lastY = 0;
@@ -345,6 +383,7 @@ export default {
     });
     
     return {
+      inbox,
       isLoggedIn,
       profileImageUrl,
       userName,
@@ -357,6 +396,8 @@ export default {
       showLogoutModal,
       closeProfileDropdown,
       profileDropdown,
+      adminAccess,
+      checkAdminAccess,
       isActive,
       isCompact,
       circleBaseClass,

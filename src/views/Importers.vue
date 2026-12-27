@@ -626,6 +626,7 @@ import { handleTabKeys } from '../services/tabNavigation.js';
 import AppModal from '../components/AppModal.vue';
 import { validateBackup } from '../services/backupValidation';
 import { fetchUserRows } from '../services/libraryData';
+import { celebrateGames } from '../services/gameMoments.js';
 import { invalidateGames } from '../services/libraryCache.js';
   import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
   import { useUserStore } from '../stores/user';
@@ -850,7 +851,7 @@ const refreshDoneCount = ref(0);
         const userId = userStore.user?.id;
         if (!userId) return new Map();
         assertOwner();
-        psnLibraryRows = await fetchUserRows(supabase, 'games', userId, { columns: 'id,title,platform,psn_np_communication_id,psn_title_id' });
+        psnLibraryRows = await fetchUserRows(supabase, 'games', userId, { columns: 'id,title,platform,psn_np_communication_id,psn_title_id,status,rating,play_time,progress_mode,progress_value,progress_total,achievement_percent' });
         assertOwner();
         return buildPsnIndex(psnLibraryRows);
       };
@@ -931,6 +932,7 @@ const refreshDoneCount = ref(0);
         importDone.value = 0;
         const toImport = psnGames.value.filter(game => selectedMap.value[game._key] && !game._exists && !game._blocked);
         if (!toImport.length) return;
+        const changes = [];
         const pending = new Set(toImport.map(game => game._key));
         importLoading.value = true;
         importTotal.value = toImport.length;
@@ -968,6 +970,7 @@ const refreshDoneCount = ref(0);
             importDoneCount.value++;
             importDone.value++;
             psnLibraryRows.push({ ...row, id: data[0].id });
+            changes.push({ game: psnLibraryRows.at(-1) });
             index = buildPsnIndex(psnLibraryRows);
             if (match.separate) {
               psnChoices.value[game._key] = { mode: 'separate', entryId: data[0].id };
@@ -986,6 +989,7 @@ const refreshDoneCount = ref(0);
         } catch (error) {
           importError.value = `Dodano: ${importDoneCount.value}. ${error.message || t('importers.importFailed')}`;
         } finally {
+          celebrateGames(ownerId, changes, psnLibraryRows);
           outcome.value = { existing: false, saved: importDoneCount.value, pending };
           try { assertOwner(); await markExisting(); }
           catch (error) { if (!disposed) importError.value += ` ${error.message}`; }
@@ -1005,6 +1009,7 @@ const refreshDoneCount = ref(0);
         importDone.value = 0;
         const toUpdate = psnGames.value.filter(game => updateMap.value[game._key] && game._exists);
         if (!toUpdate.length) return;
+        const changes = [];
         const pending = new Set(toUpdate.map(game => game._key));
         importLoading.value = true;
         importTotal.value = toUpdate.length;
@@ -1026,7 +1031,8 @@ const refreshDoneCount = ref(0);
             const match = resolution.row;
             if (!match || resolution.blocked) continue;
             importProgress.value = t('importers.syncing', [game.name]);
-            const { data, error } = await supabase.from('games').update(buildPsnPatch(game, match))
+            const patch = buildPsnPatch(game, match);
+            const { data, error } = await supabase.from('games').update(patch)
               .eq('user_id', ownerId).eq('id', match.id).eq('platform', match.platform).select('id');
             if (error) {
               importError.value = `Sinkronizirano: ${importDoneCount.value}. ${error.message || t('importers.updateFailed')}`;
@@ -1037,6 +1043,7 @@ const refreshDoneCount = ref(0);
               importError.value = t('importers.syncedTheGameChangedOr', [importDoneCount.value]);
               return;
             }
+            changes.push({ game: { ...match, ...patch }, previous: match });
             pending.delete(game._key);
             importDoneCount.value++;
             importDone.value++;
@@ -1045,6 +1052,7 @@ const refreshDoneCount = ref(0);
         } catch (error) {
           importError.value = `Sinkronizirano: ${importDoneCount.value}. ${error.message || t('importers.updateFailed')}`;
         } finally {
+          celebrateGames(ownerId, changes, psnLibraryRows);
           outcome.value = { existing: true, saved: importDoneCount.value, pending };
           importLoading.value = false;
           importProgress.value = '';

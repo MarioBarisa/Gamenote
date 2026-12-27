@@ -32,7 +32,7 @@ export const useCardSizeStore = defineStore('cardSize', () => {
         gap: 'gap-2 sm:gap-3',
         poster: 'aspect-[3/4]',
         titleSize: 'text-xs sm:text-sm',
-        badge: 'badge-xs',
+        badge: 'badge-sm px-2',
         maxGenres: 1,
         padding: 'p-1 sm:p-1.5',
         cardBody: 'p-1 sm:p-1.5'
@@ -42,7 +42,7 @@ export const useCardSizeStore = defineStore('cardSize', () => {
         gap: 'gap-3 sm:gap-4 md:gap-6',
         poster: 'aspect-[3/4]',
         titleSize: 'text-sm sm:text-base md:text-lg',
-        badge: 'badge-sm',
+        badge: 'badge-md px-2',
         maxGenres: 2,
         padding: 'p-2 sm:p-3 md:p-4',
         cardBody: 'p-2 sm:p-3 md:p-4'
@@ -52,7 +52,7 @@ export const useCardSizeStore = defineStore('cardSize', () => {
         gap: 'gap-4 sm:gap-6 md:gap-8',
         poster: 'aspect-[3/4]',
         titleSize: 'text-base sm:text-lg md:text-xl',
-        badge: 'badge-md',
+        badge: 'badge-lg px-2',
         maxGenres: 3,
         padding: 'p-3 sm:p-4 md:p-6',
         cardBody: 'p-3 sm:p-4 md:p-6'

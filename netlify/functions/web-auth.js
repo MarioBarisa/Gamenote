@@ -3,6 +3,7 @@ const { createClient } = require('@supabase/supabase-js');
 
 const MAX_BODY_BYTES = 8192;
 const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+const PREVIEW_HOST = 'deploy-preview-:pr.preview.gamenote.eu';
 const AUTH_ERRORS = {
   invalid_credentials: 401,
   email_not_confirmed: 403,
@@ -44,6 +45,26 @@ function validFields(payload) {
   return action === 'login' || (
     typeof name === 'string' && name.trim().length > 0 && name.length <= 256 && password.length >= 6
   );
+}
+
+function allowedHostname(hostnames, hostname, headers, siteName) {
+  if (typeof hostname !== 'string') return false;
+  const host = hostname.toLowerCase();
+  const requestHost = headers?.host ?? headers?.Host;
+  const current = typeof requestHost === 'string' ? requestHost.toLowerCase() : '';
+  const netlifyPreview = /^deploy-preview-[1-9]\d*--([a-z0-9-]+)\.netlify\.app$/;
+  const preview = netlifyPreview.exec(host);
+
+  // Token vrijedi samo na istom previewu.
+  if (preview || netlifyPreview.test(current)) {
+    if (!preview || current !== host || preview[1] !== siteName) return false;
+    return hostnames.includes(`deploy-preview-:pr--${siteName}.netlify.app`) || hostnames.includes(host);
+  }
+  const customPreview = /^deploy-preview-[1-9]\d*\.preview\.gamenote\.eu$/;
+  if (customPreview.test(host) || customPreview.test(current)) {
+    return current === host && (hostnames.includes(PREVIEW_HOST) || hostnames.includes(host));
+  }
+  return hostnames.includes(host);
 }
 
 function createHandler(env = process.env, request = fetch, { forwardClientIp = false, localDev = false } = {}) {
@@ -104,8 +125,7 @@ function createHandler(env = process.env, request = fetch, { forwardClientIp = f
     }
     if (verification?.success !== true) return failure(503, 'challenge_unavailable');
     // Testni token nema stvarnu akciju i domenu.
-    if (!local && (verification.action !== action || typeof verification.hostname !== 'string' ||
-        !hostnames.includes(verification.hostname.toLowerCase()))) {
+    if (!local && (verification.action !== action || !allowedHostname(hostnames, verification.hostname, event.headers, env.SITE_NAME))) {
       return failure(403, 'challenge_failed');
     }
 

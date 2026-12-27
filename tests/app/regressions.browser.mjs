@@ -1,3 +1,4 @@
+import { checkAdmin } from './admin.browser.mjs';
 import { checkGameDates } from './gameDates.browser.mjs';
 import { checkLibrarySharing } from './libraryShare.browser.mjs';
 import { checkLoadingSkeletons } from './loadingSkeletons.browser.mjs';
@@ -645,6 +646,30 @@ try {
   );
   assert.equal(hydrated, 'pokedex');
   await expect(page).toHaveTitle('Game A');
+  const setProgress = (mode, value, total) => page.evaluate(([mode, value, total]) => {
+    Object.assign(window.auditView().game, {
+      progress_mode: mode, progress_value: value, progress_total: total, achievement_percent: 100,
+    });
+  }, [mode, value, total]);
+  const progressButton = page.locator('.game-details button').filter({ hasText: /Completion rate|Achievements \(Steam\)|Trophies \(PSN\)/ });
+  for (const mode of ['completion_standard', 'completion_nintendo']) {
+    await setProgress(mode, 5, 20);
+    await expect(progressButton).toContainText('25%');
+    await expect(progressButton).toContainText('Nedostaje: 75 %');
+    await setProgress(mode, 0, 0);
+    await expect(progressButton).toHaveCount(0);
+    await expect(page.locator('.completion-banner')).toHaveCount(0);
+  }
+  await setProgress('achievements_steam', 5, 20);
+  await expect(progressButton).toContainText('Nedostaje: 15 achv');
+  await setProgress('trophies_psn', 5, 20);
+  await expect(progressButton).toContainText('Nedostaje: 15 trophies');
+  await setProgress('trophies_psn', 21, 20);
+  await expect(progressButton).not.toContainText('Završeno!');
+  await setProgress('trophies_psn', 20, 20);
+  await expect(progressButton).toContainText('Završeno!');
+  await expect(page.locator('.completion-banner')).toBeVisible();
+  await page.evaluate(game => Object.assign(window.auditView().game, game), originalRows.find(game => game.id === 'a'));
   findings.push({
     fixed: 'saved-progress-mode-preserved',
     stored: 'pokedex',
@@ -661,6 +686,15 @@ try {
   );
   findings.push({ fixed: 'cancel-restores-empty-field' });
   await page.evaluate(() => window.auditView().enterEditMode());
+  await page.evaluate(async () => {
+    const { moments } = await import('/src/services/gameMoments.js');
+    window.savedMoments = [];
+    moments.addEventListener('saved', event => {
+      const changes = event.detail.changes;
+      window.savedMoments.push(changes.map(change => change.game.id));
+      window.lastTransition = changes.map(({ previous, game }) => [previous?.status, game.status]);
+    });
+  });
   for (const result of ['error', 'empty']) {
     gameSaveResult = result;
     writes = [];
@@ -675,7 +709,9 @@ try {
       loading: false, editing: true, publisher: null,
     });
     assert.equal(writes.some(write => write.table === 'game_groups'), false);
+    await expect(page.locator('.game-details > [role="status"]')).toBeEmpty();
   }
+  assert.deepEqual(await page.evaluate(() => window.savedMoments), []);
   gameSaveResult = 'success';
   await page.evaluate(() => window.auditView().cancelEdit());
   writes = [];
@@ -685,6 +721,7 @@ try {
     await v.saveGame();
   });
   assert.equal(writes.filter((w) => w.method === 'DELETE').length, 1);
+  assert.deepEqual(await page.evaluate(() => window.savedMoments), [['a']]);
   findings.push({ fixed: 'last-group-removed' });
   await navigate('/game/b');
   await page.waitForFunction(
@@ -703,14 +740,22 @@ try {
   findings.push({ fixed: 'game-change-resets-empty-fields', form: carried });
   await page.evaluate(async () => {
     const v = window.auditView();
+    v.editForm.status = 'playing';
     v.editForm.progress_mode = 'trophies_psn';
     v.editForm.progress_value = 4;
     v.editForm.progress_total = 4;
     await v.saveGame();
   });
   const saved = rows.find((r) => r.id === 'b');
+  assert.deepEqual(await page.evaluate(() => window.lastTransition), [['wishlist', 'playing']]);
   assert.equal(saved.achievement_percent, 100);
   assert.equal(saved.progress_value, 4);
+  const banner = page.locator('.completion-banner');
+  await expect(banner).toContainText('100%');
+  const beforeBanner = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 760 });
+  assert.ok((await banner.boundingBox()).height <= 48);
+  await page.setViewportSize(beforeBanner);
   findings.push({
     fixed: 'progress-percent-updated',
     earned: saved.progress_value,
@@ -742,12 +787,60 @@ try {
     const add = await actions.first().boundingBox();
     const share = await actions.last().boundingBox();
     assert.ok(Math.abs(add.y - share.y) < 1 && share.x + share.width <= width);
+    await shelf.evaluate(node => Promise.all(node.getAnimations({ subtree: true }).map(animation => animation.finished)));
     const covers = await shelf.locator('img').evaluateAll(images => images.map(image => image.getBoundingClientRect()));
     assert.ok(covers.every(cover => cover.left >= 0 && cover.right <= width));
     const heading = await page.getByRole('heading', { name: 'Forza', exact: true }).boundingBox();
     if (width >= 1024) assert.ok(heading.x + heading.width < covers[0].left);
     else assert.ok(heading.y > covers[1].bottom);
     await page.locator('.group-details .card').first().screenshot({ path: join(cardArtifacts, 'group-header-' + width + '.png') });
+  }
+  await page.evaluate(() => {
+    window.auditView().groupGames = [2, 3, 7, 4, 8, 6, 9, 10].map(id => ({
+      id, games: { id, title: 'Game ' + id, image_url: '/landing-covers/' + id + '.webp' }
+    }));
+  });
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 820 });
+    const count = width >= 1280 ? 7 : 5;
+    await expect(shelf.locator('img')).toHaveCount(count);
+    await shelf.evaluate(node => Promise.all(node.getAnimations({ subtree: true }).map(animation => animation.finished)));
+    const bounds = await shelf.locator('img').evaluateAll(images => images.map(img => img.getBoundingClientRect()));
+    assert.ok(bounds.every(box => box.left >= 0 && box.right <= width));
+    assert.ok(bounds[0].right > bounds[1].left && bounds[2].top < bounds[0].top);
+    if (width === 1440) {
+      const firstLink = shelf.locator('a').first();
+      const neighbor = shelf.locator('a').nth(1);
+      const hitbox = await firstLink.boundingBox();
+      await page.mouse.move(bounds[0].left + 70, bounds[0].top + 94);
+      await expect(firstLink).toHaveJSProperty('title', '');
+      assert.deepEqual(await firstLink.boundingBox(), hitbox);
+      await page.mouse.move(bounds[1].left + 62, bounds[1].top + 84);
+      assert.ok(await neighbor.evaluate(node => node.matches(':hover')));
+      await page.mouse.move(0, 0);
+    }
+    const nextCover = page.getByLabel('Sljedeće naslovnice');
+    const transitions = await nextCover.evaluate(button => {
+      const shelf = button.closest('.relative').querySelector('.poster-shelf');
+      const cover = shelf.querySelectorAll('a')[2];
+      cover.getBoundingClientRect();
+      button.click();
+      return new Promise(resolve => requestAnimationFrame(() => {
+        resolve(cover.getAnimations().map(animation => animation.transitionProperty));
+      }));
+    });
+    assert.ok(transitions.includes('transform') && !transitions.includes('left') && !transitions.includes('top'));
+    await expect(shelf.locator('img')).toHaveCount(count);
+    await expect(shelf.locator('a').first()).toHaveAttribute('href', '/game/3');
+    await expect(shelf.locator('img').last()).toHaveAttribute('alt', width >= 1280 ? 'Game 10' : 'Game 6');
+    const previous = page.getByLabel('Prethodne naslovnice');
+    await previous.click();
+    await previous.click();
+    await expect(shelf.locator('a').first()).toHaveAttribute('href', '/game/10');
+    await expect(shelf.locator('a').nth(1)).toHaveAttribute('href', '/game/2');
+    await page.getByLabel('Sljedeće naslovnice').click();
+    await expect(shelf.locator('a').first()).toHaveAttribute('href', '/game/2');
+    await expect(shelf.locator('img')).toHaveCount(count);
   }
   await page.setViewportSize(originalViewport);
   await page.evaluate(() => {
@@ -797,6 +890,10 @@ try {
   await page.evaluate(() => { delete navigator.clipboard; });
   await page.getByRole('button', { name: 'Dodaj igre', exact: true }).click();
   const addModal = page.getByRole('dialog', { name: 'Dodaj igre u grupu' });
+  await addModal.locator('.modal-backdrop button').click({ position: { x: 5, y: 5 } });
+  await expect(addModal).toHaveCount(0);
+  assert.deepEqual(pageErrors, []);
+  await page.getByRole('button', { name: 'Dodaj igre', exact: true }).click();
   const findGame = addModal.getByRole('searchbox');
   const platformFilter = addModal.getByLabel('Platforma', { exact: true });
   const statusFilter = addModal.getByLabel('Status', { exact: true });
@@ -952,22 +1049,36 @@ try {
   rows = [];
   writes = [];
   insertNumber = 0;
+  const recordPsnBatch = () => page.evaluate(async () => {
+    window.savedMoments = [];
+    await window.auditView().importSelected();
+    return window.savedMoments;
+  });
   failSecondInsert = true;
-  await page.evaluate(() => window.auditView().importSelected());
+  assert.deepEqual(await recordPsnBatch(), [['inserted-0-0']]);
   assert.equal(rows.length, 1);
   assert.deepEqual(await page.evaluate(() => ({ error: window.auditView().importError, loading: window.auditView().importLoading })), {
     error: 'Dodano: 1. fixture second batch failure', loading: false,
   });
   failSecondInsert = false;
   emptyInsert = true;
-  await page.evaluate(() => window.auditView().importSelected());
+  assert.deepEqual(await recordPsnBatch(), []);
   assert.equal(rows.length, 1);
   assert.deepEqual(await page.evaluate(() => ({ error: window.auditView().importError, loading: window.auditView().importLoading })), {
     error: 'Dodano: 0. Spremanje nije potvrđeno. Osvježi popis prije ponavljanja.', loading: false,
   });
   emptyInsert = false;
-  await page.evaluate(() => window.auditView().importSelected());
+  const retryEvents = await recordPsnBatch();
   assert.equal(rows.length, 30);
+  assert.deepEqual(retryEvents, [rows.slice(1).map(row => row.id)]);
+  const syncEvents = await page.evaluate(async () => {
+    window.savedMoments = [];
+    const view = window.auditView();
+    view.updateMap = Object.fromEntries(view.psnGames.map(game => [game._key, true]));
+    await view.updateSelected();
+    return window.savedMoments;
+  });
+  assert.deepEqual(syncEvents, [rows.map(row => row.id)]);
   findings.push({
     fixed: 'psn-partial-retry-without-duplicates',
     uniqueGames: 30,
@@ -1040,7 +1151,7 @@ try {
   });
   await navigate('/reset-password');
   await expect(page.getByText(/Poveznica je neispravna/)).toBeVisible();
-  rows = [{ ...base, id: 'a' }];
+  rows = [{ ...base, id: 'a', status: 'paused' }];
   await page.goto(server.resolvedUrls.local[0] + '__audit?smoke=1');
   await page.waitForFunction(() => window.auditReady);
   for (const path of [
@@ -1055,6 +1166,335 @@ try {
     await navigate(path);
     await page.waitForLoadState('networkidle');
   }
+  await navigate('/game/a');
+  const collectionViewport = page.viewportSize();
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const picker = page.locator('.game-details .join select').first();
+    const selectBox = await picker.boundingBox();
+    const addBox = await picker.locator('..').getByRole('button').boundingBox();
+    assert.ok(selectBox.height >= 44 && selectBox.height === addBox.height);
+    assert.ok(selectBox.y === addBox.y && addBox.x + addBox.width <= width);
+  }
+  await page.setViewportSize(collectionViewport);
+  const statusButton = page.locator('.game-details button.badge').first();
+  await navigate('/theme-settings');
+  const statusAnimations = page.getByRole('checkbox', { name: 'Animacije statusa', exact: true });
+  await expect(statusAnimations).not.toBeChecked();
+  await statusAnimations.check();
+  await navigate('/game/a');
+  const saveAnnouncement = page.locator('.game-details > [role="status"]');
+  const ribbon = statusButton.locator('.local-effect');
+  const editDialog = page.locator('dialog.game-dialog[open]');
+  const effectDuration = () => ribbon.evaluate(node => parseFloat(getComputedStyle(node).animationDuration));
+  const checkRibbon = async () => {
+    const result = await ribbon.evaluate(node => {
+      const accent = getComputedStyle(node).color;
+      const shell = node.querySelector('.shell');
+      const disc = node.querySelector('.medallion');
+      const badge = node.parentElement.cloneNode(false);
+      node.parentElement.after(badge);
+      const badgeColor = getComputedStyle(badge).backgroundColor;
+      badge.remove();
+      const spark = node.querySelector('.burst i:nth-child(2)');
+      const colorsMatch = badgeColor === accent && getComputedStyle(shell).backgroundColor === accent &&
+        getComputedStyle(disc).backgroundColor === accent &&
+        getComputedStyle(node.querySelector('.glyph')).color === accent &&
+        (!spark || getComputedStyle(spark).color === accent) &&
+        getComputedStyle(node.querySelector('.title')).color !== accent;
+      for (const element of [node, disc, shell]) {
+        const animation = element.getAnimations()[0];
+        animation.currentTime = animation.effect.getTiming().duration * .21;
+      }
+      const kick = disc.getBoundingClientRect().width / node.offsetHeight;
+      const fits = disc.getBoundingClientRect().left > node.parentElement.previousElementSibling.getBoundingClientRect().right &&
+        shell.getBoundingClientRect().right <= innerWidth;
+      return { colorsMatch, kick, fits };
+    });
+    assert.ok(result.colorsMatch);
+    assert.ok(result.fits);
+    await expect(ribbon.locator('circle, [stroke-dasharray]')).toHaveCount(0);
+    return result.kick;
+  };
+  const checkRibbonEnd = async () => {
+    await expect(ribbon.locator('.shell > *')).toHaveCount(1);
+    assert.ok(await ribbon.evaluate(node => {
+      const title = node.querySelector('.title');
+      const shell = title.parentElement;
+      const gap = shell.clientWidth - title.offsetLeft - title.offsetWidth;
+      return title.scrollWidth <= title.clientWidth && gap > 0 && gap <= 18 &&
+        shell.getBoundingClientRect().right <= innerWidth;
+    }));
+  };
+  await page.setViewportSize({ width: 320, height: 900 });
+  await statusButton.click();
+  await editDialog.locator('select[id$="-4"]').selectOption('wishlist');
+  await editDialog.locator('button[type="submit"]').click();
+  await expect(ribbon.locator('.title')).toHaveText('Wishlist');
+  const wishDuration = await effectDuration();
+  const wishSize = await ribbon.evaluate(node => node.offsetHeight);
+  const wishKick = await checkRibbon();
+  await expect(ribbon.locator('.burst i')).toHaveCount(5);
+  await expect(saveAnnouncement).toHaveText('Izmjene su spremljene.');
+  await expect(saveAnnouncement).toHaveClass(/sr-only/);
+  await page.evaluate(async () => {
+    const { getCachedGames } = await import('/src/services/libraryCache.js');
+    await getCachedGames(window.auditDb, window.auditStore.user.id);
+  });
+  const libraryReads = [];
+  function recordLibraryRead(request) {
+    const url = new URL(request.url());
+    if (request.method() === 'GET' && url.pathname.endsWith('/rest/v1/games') && !url.searchParams.has('id')) {
+      libraryReads.push([url.searchParams.get('user_id'), url.searchParams.get('select')]);
+    }
+  }
+  page.on('request', recordLibraryRead);
+  await statusButton.click();
+  await editDialog.locator('select[id$="-4"]').selectOption('playing');
+  await editDialog.locator('input[id$="-3"]').fill('100');
+  await editDialog.locator('button[type="submit"]').click();
+  await expect(editDialog).toHaveCount(0);
+  await expect(statusButton.locator('[data-moment="playing"]')).toBeVisible();
+  await expect(saveAnnouncement).toHaveText('Izmjene su spremljene.');
+  await expect(page.locator('[popover] .award')).toHaveText('Brzinski');
+  assert.deepEqual(libraryReads, []);
+  const playingDuration = await effectDuration();
+  const playingSize = await ribbon.evaluate(node => node.offsetHeight);
+  const playingKick = await checkRibbon();
+  assert.ok(playingKick > wishKick);
+  assert.ok(playingDuration > wishDuration && playingSize > wishSize);
+  await checkRibbonEnd();
+  await expect(ribbon.locator('.burst i')).toHaveCount(16);
+  await expect(statusButton.locator('.burst svg')).toHaveCount(0);
+  await expect(page.locator('[popover] [data-moment]')).toHaveCount(0);
+  await statusButton.click();
+  await editDialog.locator('select[id$="-4"]').selectOption('completed');
+  await expect(saveAnnouncement).toBeEmpty();
+  await editDialog.locator('button[type="submit"]').click();
+  await expect(statusButton.locator('[data-moment="completed"] .burst i')).toHaveCount(24);
+  await expect(saveAnnouncement).toHaveText('Izmjene su spremljene.');
+  await expect.poll(() => libraryReads).toEqual([['eq.user-a', 'id,status,play_time,rating']]);
+  page.off('request', recordLibraryRead);
+  await expect(statusButton).toContainText('Completed');
+  const completedDuration = await effectDuration();
+  assert.ok(await checkRibbon() > playingKick);
+  assert.ok(completedDuration > playingDuration);
+  await expect(statusButton.locator('.burst svg')).toHaveCount(8);
+  await expect(ribbon.locator('.title')).toHaveText('Completed');
+  await expect(ribbon.locator('.shell')).toHaveCSS('background-image', 'none');
+  await expect(statusButton).toHaveClass(/badge-success/);
+  await expect(ribbon.locator('.glyph')).toBeVisible();
+  await checkRibbonEnd();
+  assert.ok(await ribbon.evaluate(node => node.offsetHeight) > playingSize);
+  await expect.poll(() => ribbon.evaluate(node => {
+    const button = node.parentElement;
+    const label = button.previousElementSibling;
+    const badge = button.getBoundingClientRect();
+    const rect = node.getBoundingClientRect();
+    const disc = node.querySelector('.medallion').getBoundingClientRect();
+    const title = node.querySelector('.title');
+    const letters = title.children;
+    return Number(getComputedStyle(label).opacity) > 0 &&
+      label.getBoundingClientRect().right < rect.left && rect.right <= innerWidth &&
+      Math.abs(rect.left - badge.left) <= 1 && rect.width > badge.width &&
+      Math.abs(disc.y + disc.height / 2 - badge.y - badge.height / 2) < 1 &&
+      title.scrollWidth <= title.clientWidth &&
+      parseFloat(getComputedStyle(letters[0]).animationDelay) < parseFloat(getComputedStyle(letters[1]).animationDelay) &&
+      node.querySelector('.shell').getAnimations()[0]?.effect.getComputedTiming().progress >= .3;
+  })).toBe(true);
+  await statusButton.click();
+  await editDialog.locator('input[id$="-9"]').fill('4');
+  await editDialog.locator('button[type="submit"]').click();
+  await expect(statusButton.locator('[data-moment="perfect"] .burst i')).toHaveCount(32);
+  await expect(saveAnnouncement).toHaveText('Izmjene su spremljene.');
+  assert.ok(await effectDuration() > completedDuration);
+  await expect(ribbon.locator('.title')).toHaveText('100%');
+  await checkRibbonEnd();
+  await expect(ribbon.locator('.emblem svg path')).toHaveCount(1);
+  await expect(ribbon.locator('.shell')).toHaveCSS('background-image', /linear-gradient/);
+  await statusButton.click();
+  await editDialog.locator('select[id$="-4"]').selectOption('paused');
+  await editDialog.locator('button[type="submit"]').click();
+  await expect(ribbon.locator('.title')).toHaveText('Paused');
+  await checkRibbon();
+  await expect(ribbon.locator('.shell')).toHaveCSS('background-image', 'none');
+  await page.setViewportSize(collectionViewport);
+  await expect(page.locator('.completion-banner')).toBeVisible();
+  await navigate('/add-game');
+  const headerLogo = page.locator('header .navbar-start a').first();
+  const logo = page.locator('footer aside a').first();
+  await headerLogo.click();
+  await navigate('/groups');
+  await page.waitForTimeout(550);
+  assert.equal(await page.evaluate(() => location.pathname), '/groups');
+  await headerLogo.click();
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/');
+  await navigate('/add-game');
+  await logo.click();
+  await page.keyboard.press('Tab');
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/');
+  await navigate('/add-game');
+  await headerLogo.click({ clickCount: 3 });
+  await expect(page).toHaveURL(server.resolvedUrls.local[0]);
+  await expect(page.locator('header .hello, header .hint')).toHaveCount(0);
+  await navigate('/add-game');
+  const sticker = page.getByText('Lea was here!', { exact: true });
+  await expect(sticker).toHaveCount(0);
+  await logo.click({ clickCount: 4 });
+  await expect(page.locator('footer .hint')).toBeVisible();
+  await expect(logo.locator('.hint svg')).toHaveCount(5);
+  await expect(sticker).toHaveCount(0);
+  await logo.click();
+  await expect(sticker).toBeVisible();
+  await logo.click({ clickCount: 6 });
+  await expect(sticker).toBeVisible();
+  const ride = page.locator('footer canvas.ride');
+  await expect(ride).toBeVisible();
+  await expect(ride).toHaveCSS('animation-name', 'none');
+  await expect(ride).toHaveCSS('pointer-events', 'none');
+  const track = await ride.boundingBox();
+  const edge = (await page.locator('footer.footer').boundingBox()).y - track.y;
+  assert.ok(edge > 100 && edge < track.height);
+  const pixels = (from, to) => ride.evaluate((canvas, [from, to]) => {
+    const ratio = canvas.height / canvas.clientHeight;
+    const data = canvas.getContext('2d').getImageData(0, from * ratio, canvas.width, (to - from) * ratio).data;
+    return data.some((value, i) => i % 4 === 3 && value > 150);
+  }, [from, to]);
+  await expect.poll(() => pixels(edge - 10, edge)).toBe(true);
+  await expect.poll(() => pixels(edge - 20, edge), { intervals: [60] }).toBe(false);
+  await expect.poll(() => pixels(edge - 10, edge)).toBe(true);
+  await expect.poll(() => pixels(edge + 15, edge + 50)).toBe(true);
+  await expect(logo.locator('.tag')).toHaveCSS('clip-path', 'none');
+  assert.equal(await pixels(edge - 12, edge), true);
+  await expect.poll(() => pixels(edge + 60, edge + 100)).toBe(true);
+  await expect(logo.locator('.tag')).toHaveCount(0, { timeout: 5000 });
+  await expect(ride).toHaveCount(0);
+  assert.equal(await page.evaluate(() => location.pathname), '/add-game');
+  await logo.press('Enter');
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/');
+  await navigate('/add-game');
+  await logo.click();
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/');
+  await expect(sticker).toHaveCount(0, { timeout: 5000 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await logo.evaluate(link => {
+    window.logoAnimations = 0;
+    const animate = link.animate.bind(link);
+    link.animate = (...args) => {
+      window.logoAnimations++;
+      return animate(...args);
+    };
+  });
+  await logo.click({ clickCount: 5 });
+  assert.equal(await page.evaluate(() => window.logoAnimations), 0);
+  await logo.evaluate(link => { delete link.animate; });
+  await expect(sticker).toBeVisible();
+  await expect(ride).toBeHidden();
+  await expect(ride).toHaveCount(0);
+  await expect(sticker).toHaveCSS('animation-name', 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(async () => {
+    const { celebrateGames } = await import('/src/services/gameMoments.js');
+    celebrateGames(window.auditStore.user.id, [{ game: { status: 'paused' }, previous: { status: 'playing' } }]);
+  });
+  await expect(page.locator('[data-moment="paused"]')).toBeVisible();
+  await expect(page.locator('[data-moment="paused"] .burst')).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const [locale, message] of [['en', 'Game added to your library.'], ['hr', 'Igra je dodana u zbirku.']]) {
+    await page.evaluate(async locale => {
+      const { setLocale } = await import('/src/i18n/index.js');
+      const { celebrateGames } = await import('/src/services/gameMoments.js');
+      await setLocale(locale);
+      celebrateGames(window.auditStore.user.id, [{ game: { id: 'new', status: 'playing' } }], []);
+    }, locale);
+    const added = page.locator('[popover] [data-moment="added"] .title');
+    await expect(added).toHaveText(message);
+    await expect.poll(() => added.evaluate(title => {
+      const shell = title.parentElement;
+      const rect = shell.getBoundingClientRect();
+      return shell.getAnimations()[0]?.effect.getComputedTiming().progress >= .35 &&
+        rect.left >= 0 && rect.right <= innerWidth && title.scrollWidth <= title.clientWidth;
+    })).toBe(true);
+  }
+  await page.setViewportSize(collectionViewport);
+  for (const effect of ['dropped', 'completed', 'playing', 'perfect']) {
+    await page.evaluate(async effect => {
+      const { celebrateGames } = await import('/src/services/gameMoments.js');
+      const game = { status: effect === 'perfect' ? 'completed' : effect, progress_total: 5, progress_value: effect === 'perfect' ? 5 : 2 };
+      celebrateGames(window.auditStore.user.id, [{ game, previous: { status: 'paused' } }], []);
+    }, effect);
+    const badge = page.locator('[data-moment="' + effect + '"]');
+    await expect(badge.locator('.emblem svg path')).toHaveCount(1);
+    await expect(badge.locator('.burst i')).toHaveCount({ dropped: 0, completed: 24, playing: 16, perfect: 32 }[effect]);
+    await expect.poll(() => badge.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return rect.left > innerWidth / 2 && rect.top > innerHeight / 2 &&
+        rect.right <= innerWidth && rect.bottom <= innerHeight;
+    })).toBe(true);
+  }
+  await expect(page.locator('[data-moment]')).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(async () => {
+    const { celebrateGames } = await import('/src/services/gameMoments.js');
+    celebrateGames(window.auditStore.user.id, [{ game: { status: 'backlog' }, previous: { status: 'playing' } }]);
+  });
+  const quiet = page.locator('[data-moment="backlog"]');
+  await expect(quiet.locator('.title')).toHaveText('Backlog');
+  assert.equal(await quiet.evaluate(node => node.getAnimations({ subtree: true }).length), 0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await navigate('/theme-settings');
+  const animations = page.getByRole('checkbox', { name: 'Animacije', exact: true });
+  await expect(statusAnimations).toBeChecked();
+  await statusAnimations.press('Space');
+  await expect(statusAnimations).not.toBeChecked();
+  await expect(animations).toBeChecked();
+  await expect(page.locator('[data-moment]')).toHaveCount(0);
+  const finishGame = (progress = 4) => page.evaluate(async progress => {
+    const { celebrateGames } = await import('/src/services/gameMoments.js');
+    const game = { id: 'test', status: 'completed', play_time: 100, progress_value: progress, progress_total: 4 };
+    celebrateGames(window.auditStore.user.id, [{ game, previous: { status: 'playing', play_time: 99 } }], []);
+  }, progress);
+  await finishGame(3);
+  await expect(page.locator('.award')).toHaveText('Brzinski');
+  await expect(page.locator('[data-moment]')).toHaveCount(0);
+  await navigate('/game/a');
+  await statusButton.click();
+  await editDialog.locator('select[id$="-4"]').selectOption('playing');
+  await editDialog.locator('button[type="submit"]').click();
+  await expect(page.locator('.toast[role="status"]')).toContainText('Izmjene su spremljene.');
+  await expect(page.locator('[data-moment]')).toHaveCount(0);
+  await navigate('/theme-settings');
+  await statusAnimations.check();
+  await animations.uncheck();
+  await expect(statusAnimations).toBeChecked();
+  await finishGame();
+  await expect(page.locator('[data-moment="perfect"]')).toBeVisible();
+  await expect(page.locator('.award')).toHaveCount(0);
+  await statusAnimations.uncheck();
+  await expect(page.locator('[data-moment="perfect"]')).toBeVisible();
+  await expect(page.locator('[data-moment]')).toHaveCount(0);
+  await navigate('/game/a');
+  await statusButton.click();
+  await editDialog.locator('select[id$="-4"]').selectOption('completed');
+  await editDialog.locator('button[type="submit"]').click();
+  await expect(page.locator('[data-moment="perfect"] .title')).toHaveText('100%');
+  await expect(saveAnnouncement).toHaveText('Izmjene su spremljene.');
+  await expect(page.locator('.award')).toHaveCount(0);
+  await expect(page.locator('[data-moment]')).toHaveCount(0);
+  await navigate('/theme-settings');
+  await page.evaluate(async () => {
+    const { celebrateGames } = await import('/src/services/gameMoments.js');
+    celebrateGames(window.auditStore.user.id, [{ game: { status: 'playing' }, previous: { status: 'paused' } }], []);
+  });
+  await logo.click({ clickCount: 5 });
+  await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/');
+  await expect(page.locator('.hello, .ride, .tag, [data-moment]')).toHaveCount(0);
+  await navigate('/theme-settings');
+  await expect(animations).not.toBeChecked();
+  await expect(statusAnimations).not.toBeChecked();
+  await animations.check();
+  await expect(statusAnimations).not.toBeChecked();
+  await statusAnimations.check();
   const desktopNav = page.getByRole('navigation', { name: 'Glavna navigacija', exact: true });
   await expect(desktopNav).toBeVisible();
   for (const label of ['Moje igre', 'Statistika', 'Grupe']) {
@@ -1198,6 +1638,7 @@ try {
   await context.close();
   await checkAuthStartup(browser, server.resolvedUrls.local[0], cardArtifacts);
   await checkMfa(browser, server.resolvedUrls.local[0]);
+  await checkAdmin(browser, server.resolvedUrls.local[0]);
   await checkWebAuth(browser, server.resolvedUrls.local[0]);
   await checkRecap(browser, server.resolvedUrls.local[0]);
   await checkLibraryPerformance(browser, server.resolvedUrls.local[0]);

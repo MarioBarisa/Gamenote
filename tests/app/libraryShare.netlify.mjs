@@ -15,6 +15,7 @@ const fixture = createServer(async (req, res) => {
   let raw = '';
   for await (const chunk of req) raw += chunk;
   const username = raw ? JSON.parse(raw).p_username : 'fixture-player';
+  if (active && raw && JSON.parse(raw).p_section === 'games') return res.end(JSON.stringify({ items: [], total: 0 }));
   if (active && raw && JSON.parse(raw).p_section === 'groups') {
     return res.end(JSON.stringify({ items: [{ id: group, name: 'Forza & Friends', game_count: 6 }], total: 1 }));
   }

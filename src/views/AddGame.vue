@@ -342,7 +342,8 @@ import PlayDates from '../components/PlayDates.vue';
 import { notify } from '../services/notice.js';
 import { buildGameUpdate, progressFields, changeGameStatus, resetNewGameDates } from '../services/gameForm';
 import { fetchUserRows } from '../services/libraryData';
-import { invalidateGames } from '../services/libraryCache.js';
+import { celebrateGames } from '../services/gameMoments.js';
+import { getFreshGames, invalidateGames } from '../services/libraryCache.js';
 import { ref, reactive, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useUserStore } from '../stores/user';
@@ -725,6 +726,7 @@ export default {
         }
 
         if (disposed || userStore.user?.id !== ownerId) return;
+        const library = getFreshGames(ownerId, { requireRealtime: false });
         const { data: insertedGame, error } = await supabase
           .from('games')
           .insert([gameData])
@@ -755,6 +757,7 @@ export default {
           }
         }
 
+        if (newGameId) celebrateGames(ownerId, [{ game: { ...gameData, id: newGameId } }], library);
         notify(groupFailed ? t('addGame.theGameWasAddedBut') : t('ux.added'), newGameId, groupFailed);
         closeApiGameModal();
         await nextTick();

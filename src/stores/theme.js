@@ -41,6 +41,8 @@ export const useThemeStore = defineStore('theme', () => {
   const currentTheme = ref('dark');
   const showNewsWidget = ref(false);
   const tcgMode = ref(false);
+  const animationsEnabled = ref(true);
+  const statusAnimationsEnabled = ref(false);
   // Funkcija za postavljanje teme
   const setTheme = (themeName) => {
     console.log('🔄 Postavljam temu:', themeName);
@@ -88,6 +90,8 @@ export const useThemeStore = defineStore('theme', () => {
     currentTheme,
     showNewsWidget,
     tcgMode,
+    animationsEnabled,
+    statusAnimationsEnabled,
     setTheme,
     initTheme,
     getThemeByName,
@@ -98,6 +102,6 @@ export const useThemeStore = defineStore('theme', () => {
   persist: {
     key: 'gamenote-theme',
     storage: typeof window !== 'undefined' ? window.localStorage : undefined,
-    paths: ['currentTheme', 'showNewsWidget', 'tcgMode'] // Samo spremi currentTheme
+    pick: ['currentTheme', 'showNewsWidget', 'tcgMode', 'animationsEnabled', 'statusAnimationsEnabled']
   }
 });

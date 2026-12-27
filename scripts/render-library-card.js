@@ -7,8 +7,8 @@ import ComparisonSocialCard from '../src/components/ComparisonSocialCard.vue';
 
 import GroupSocialCard from '../src/components/GroupSocialCard.vue';
 
-export function renderGroupCard(username, name, count) {
-  return renderSocialCard(GroupSocialCard, { username, name, count });
+export function renderGroupCard(username, name, count, posters, background) {
+  return renderSocialCard(GroupSocialCard, { username, name, count, posters, background });
 }
 
 export function renderComparisonCard(left, right) {

@@ -199,7 +199,7 @@ export async function checkLoadingSkeletons(browser, origin, artifacts) {
     releaseGroupGames();
     await expect(groupDialog.getByRole('button', { name: `Pogledaj igru: ${game.title}` })).toBeVisible();
     await expect(groupDialog.locator('.game-card .card-body')).toHaveClass(/md:p-4/);
-    await expect(groupDialog.locator('.game-card .badge').first()).toHaveClass(/badge-sm/);
+    await expect(groupDialog.locator('.game-card .badge').first()).toHaveClass(/badge-md/);
     for (const [width, , minimum] of groupSizes) {
       await page.setViewportSize({ width, height: 1000 });
       const cardWidth = await groupDialog.locator('.game-card').evaluate(card => card.offsetWidth);

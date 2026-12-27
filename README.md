@@ -1,65 +1,84 @@
-# Specijalizirana Web Aplikacija za Praćenje osobne biblioteke videoigara korisnika
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/assets/newAssets/GamenoteBannerDarkMode.png">
+    <img src="src/assets/newAssets/GamenoteBannerLightMode.png" width="305" alt="Gamenote">
+  </picture>
+</div>
 
-- Mario Bariša
+<h2 align="center">Your gaming journal</h2>
 
-[Fakultet informatike u Puli](https://www.fip.unipu.hr)
+<div align="center">
+  <a href="https://gamenote.eu">Web app</a> ·
+  <a href="https://github.com/MarioBarisa/GamenoteMobile">iOS app</a> ·
+  <a href="mailto:mario@barisa.me">Feedback</a>
+</div>
 
-[Kolegij Programsko inženjerstvo](https://ntankovic.unipu.hr/pi)
+<div align="center">
+  <img src="https://img.shields.io/badge/Vue-3-35495E?logo=vuedotjs" alt="Vue 3">
+  <img src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white" alt="Vite 8">
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4-0F172A?logo=tailwindcss" alt="Tailwind CSS 4">
+  <img src="https://img.shields.io/badge/daisyUI-5-1D232A?logo=daisyui" alt="daisyUI 5">
+  <img src="https://img.shields.io/badge/Supabase-181818?logo=supabase" alt="Supabase">
+  <img src="https://img.shields.io/badge/Netlify-014847?logo=netlify" alt="Netlify">
+</div>
 
-mag. inf. Alesandro Žužić i [doc. dr. sc. Nikola Tanković](https://ntankovic.unipu.hr)
+<picture>
+  <source media="(max-width: 767px)" srcset="references/gamenote-mobile.webp">
+  <img src="references/gamenote.webp" alt="Gamenote library, groups, profile achievements, play statuses, Player One vs. Lea, theme options, activity charts, importers and Recap">
+</picture>
 
-## Link na javni prototip
+## Your library
 
-[FIGMA](https://www.figma.com/proto/5m6XMsznSpRlDz2y5LX8BH/Gamenote?node-id=0-1&t=2tFCUSzA41azXTAf-1)
+- **Statuses** — Filter by Playing, Completed, Paused, Backlog, Dropped or Wishlist. Log hours, ratings, achievements and notes as you play.
+- **Importers** — Pick games from Steam or PlayStation and bring over available playtime and achievements.
+- **Groups** — Build a series or a weekend co-op list. Browse the covers, rate the group and share it.
+- **TCG mode** — Tilt a game card to see its foil finish. A 5/5 rating unlocks holo, 100% progress unlocks gold, and both unlock prism.
+- **Profile achievements** — Earn badges for milestones in your library, playtime and completed games.
+- **Customization** — Pick a theme, resize game cards and choose which animations play.
+- **Stats & Recap** — Explore your monthly timeline, compare genres and revisit your most-played games of the year.
 
-## LINK NA SVE DIAGRAME 
+## Share and compare
 
-[Diagrami](https://mariobarisa.craft.me/gamenotediagrams)
+- **Public profiles** — Choose what to share and send your profile link. Personal notes stay private.
+- **Comparisons** — Compare two public profiles side by side. See how your hours, progress and ratings differ for the same game on the same platform.
 
-## Dokumentacija
+<details>
+<summary>Run locally · Vue 3, Vite and Supabase</summary>
 
-[GamenoteDokumentacija.pdf](https://mariobarisa.craft.me/gamenotedokumentacija)
+With Node.js 24, run `npm ci`. Copy [`.env.example`](.env.example) to `.env` and add your Supabase URL and public anon key. Keep secrets out of `VITE_` variables.
 
-## Kratki opis funkcionalnosti
+Use `npm run dev` for the web app or `npm run dev:netlify` for Netlify Functions and Edge Functions.
 
-Aplikacija omogućava korisnicima praćenje odigranih videoigara kroz sljedeće značajke:
+</details>
 
-- **Unos igara:** Korisnici mogu dodati sve odigrane videoigre ( te one koje igraju ).
-- **Strukturirana lista:** Omogućuje pregled odigrani i onih koje se trenutno igraju + organizaciju igara na jednom mjestu.
-- **Osnovne informacije:** Pri unosu ili odabiru igre, korisnici unose/odabiru:
-  - Naslov videoigre
-  - Platformu na kojoj je igrana
-  - Vrijeme provedeno u igri
-  - Žanr videoigre
-  - Izdavača
-  - Ocjenu (primjerice zvjezdice - 1/5, ocjena 1/5 ili 1/10)
-  - Postotak riješenih achivmenta
-  - Osobne bilješke
-  - Razdoblje igranja (od kada do kada, te da li igraju igru stalno/trenutno)
-- **Analitički prikazi:** Korisnici dobivaju vizualne prikaze, uključujući:
-  - Pie chart žanrova videoigara ili drugi oblik statističkog prikaza
-  - Statistiku najzastupljenijih platformi
-  - Kronološki prikaz (timeline) aktivnosti na osobnom home feedu
-  - Pregled profila igrača s analizama o preferencijama
-- **Dodatne značajke (ako bude vremena):**
-  - Implementacija login sustava (vrlo visok prioritet)
-  - Mogućnost praćenja drugih korisnika (funkcionalnost "follow")
-  - Timeline aktivnosti pratitelja (pregled onoga što igraju korisnici koje pratiš)
-  - Osnovna stranica profila (biografija, profilna slika, linkovi na druge mreže - vrlo visok prioritet)
-  - fora stranice povezane sa igrom (wiki/mape...)
-  - metacritic score 
+## License
 
+[PolyForm Noncommercial 1.0.0](LICENSE) covers the code. You may fork, modify, and self-host it for noncommercial use. Include the license or its URL and the required copyright notice when sharing copies.
 
+Commercial use, including sales, subscriptions, and ads, is prohibited. The author also asks that you avoid soliciting donations for derivative projects.
 
+**Brand and artwork** are excluded. Mario Bariša reserves all rights to the Gamenote name, logo, Lea mascot, and original graphics. Derivative projects must use a different name and their own artwork. Third-party licenses still apply.
 
-## Jezici sučelja
+## University project
 
-Gamenote koristi Vue I18n. Pri prvom otvaranju hrvatski se odabire za jezik preglednika `hr` ili njegovu regionalnu varijantu. Za ostale jezike zadani je engleski. Izbornik u podnožju i u **Postavkama UI-ja** odmah mijenja jezik, oznaku `lang` dokumenta i format datuma i brojeva. Ručni odabir sprema se u preglednik pod ključem `gamenote.locale` i vrijedi i za javne stranice. Prethodno generirani javni HTML i slike za dijeljenje koriste hrvatski.
+Gamenote began as **A Specialized Web Application for Managing a Personal Video Game Library**, a [Software Engineering](https://ntankovic.unipu.hr/pi) project at the [Faculty of Informatics in Pula](https://www.fip.unipu.hr).
 
-Za dodavanje jezika kopiraj strukturu datoteke `src/i18n/locales/en.json`, prevedi vrijednosti i registriraj katalog u popisu `languages` u `src/i18n/index.js`. Polje `label` sadrži naziv jezika na tom jeziku, a `format` je lokalitet za datume i brojeve. Izbornik se puni iz istog popisa. Nedostajući prijevodi prikazuju se na engleskom. Puni tekst pravnih dokumenata održava se u `PrivacyPolicy.vue` i `TermsOfService.vue`, s engleskim tekstom kao rezervom za dodatne jezike.
+- **Author** — Mario Bariša
+- **Instructors** — Alesandro Žužić, mag. inf., and [Nikola Tanković, PhD](https://ntankovic.unipu.hr), Assistant Professor
 
-Novi tekst dodaj pod istim ključem u oba kataloga. U predlošcima koristi `$t()`, a u JavaScriptu `t()` iz `src/i18n/index.js`. Za tekst koji se mora osvježiti pri promjeni jezika pozovi `t()` unutar `computed()` ili pri prikazu. U dinamičkim porukama prednost daj imenovanim parametrima, primjerice `{name}`.
+[Interactive Figma prototype](https://www.figma.com/proto/5m6XMsznSpRlDz2y5LX8BH/Gamenote?node-id=0-1&t=2tFCUSzA41azXTAf-1) · [Project diagrams](https://mariobarisa.craft.me/gamenotediagrams) · [Project documentation (PDF)](https://mariobarisa.craft.me/gamenotedokumentacija)
 
-Nazivi platformi i statusi igranja **Backlog, Playing, Completed, Paused, Dropped, Wishlist** koriste se izravno u svim jezicima. Naslovi igara, bilješke i sadržaj vanjskih kataloga prikazuju se kako su spremljeni ili dohvaćeni.
+<details>
+<summary>Original project brief</summary>
 
-`npm run test:i18n` provjerava odabir jezika, ključeve u kodu, podudaranje kataloga i interpolaciju u svim registriranim jezicima. GitHub Actions ga pokreće u koraku **Provjera i18n lokalizacije**. Postojeće Chromium regresije provjeravaju promjenu jezika u podnožju i postavkama te pamćenje odabira nakon ponovnog učitavanja.
+The assignment called for a single library of games a player had finished or was still playing. Each entry would record the title, platform, playtime, genre, publisher, rating, achievement completion percentage, personal notes, and play period, including whether the player was still active.
+
+The planned analytics included a genre breakdown, most-used platforms, a chronological activity feed on the home page, and a player profile highlighting gaming preferences.
+
+The original stretch goals prioritized sign-in and a profile with a biography, photo, and social links. Other ideas included following players, a feed of their activity, links to game wikis and maps, and Metacritic scores.
+
+</details>
+
+## Copyright
+
+Copyright © 2026–2027 Mario Bariša

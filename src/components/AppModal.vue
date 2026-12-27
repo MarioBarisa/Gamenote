@@ -19,8 +19,9 @@ function preventBusyBackdrop(event) {
   }
 }
 function dismissBackdrop(event) {
-  if (props.busy) return;
-  if (event.target === dialog.value || event.target.closest('.modal-backdrop')) dialog.value.close();
+  const modal = event.currentTarget;
+  if (props.busy || !modal.open) return;
+  if (event.target === modal || event.target.closest('.modal-backdrop')) modal.close();
 }
 onMounted(() => dialog.value.showModal());
 onBeforeUnmount(() => dialog.value?.close());
