@@ -28,8 +28,8 @@ function revealSelected() {
   if (!button) return;
   const bounds = button.getBoundingClientRect();
   const track = strip.value.getBoundingClientRect();
-  if (bounds.left < track.left) strip.value.scrollLeft += bounds.left - track.left;
-  else if (bounds.right > track.right) strip.value.scrollLeft += bounds.right - track.right;
+  if (bounds.left < track.left + 4) strip.value.scrollLeft += bounds.left - track.left - 4;
+  else if (bounds.right > track.right - 4) strip.value.scrollLeft += bounds.right - track.right + 4;
 }
 
 // Širina se mijenja nakon učitavanja slike.

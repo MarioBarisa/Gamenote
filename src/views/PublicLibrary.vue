@@ -117,8 +117,8 @@
   </dialog>
 
   <dialog ref="gameDialog" class="modal overscroll-contain" aria-labelledby="shared-game-title" @close="closeGame">
-    <div ref="gamePanel" class="modal-box w-11/12 max-w-4xl max-md:max-h-[86dvh] max-md:p-4 max-md:pt-0 overscroll-contain">
-      <header class="flex justify-between items-center gap-3 mb-4 max-md:sticky max-md:top-0 max-md:z-10 max-md:bg-base-100 max-md:py-2 max-md:mb-1">
+    <div ref="gamePanel" class="modal-box w-11/12 max-w-4xl max-h-[86dvh] max-md:p-4 pt-0 overscroll-contain">
+      <header class="flex justify-between items-center gap-3 mb-1 sticky top-0 z-10 bg-base-100 py-2">
         <h2 id="shared-game-title" class="text-xl font-bold min-w-0 wrap-anywhere max-md:text-lg max-md:max-h-[20dvh] max-md:overflow-y-auto">{{ game?.title || $t('publicLibrary.gameInformation') }}</h2>
         <button class="btn btn-sm btn-circle btn-ghost shrink-0 max-md:focus-visible:-outline-offset-5" :aria-label="$t('publicLibrary.closeGame')" @click="gameDialog.close()">✕</button>
       </header>
@@ -130,10 +130,19 @@
       <template v-else-if="game">
         <div class="grid md:grid-cols-[200px_1fr] gap-5">
           <GameCard shared-summary :game="game" :tcg="false" />
-          <div class="space-y-4 min-w-0">
+          <div class="min-w-0">
+            <GameInfoTabs v-model="activeInfoTab" :field-id="fieldId" :screens="screenshots.length > 0" series :additional="!!catalogId" :similar="!!catalogId" />
+            <div class="bg-base-300 p-3 sm:p-4 rounded-b-xl rounded-tr-xl">
+                <div v-if="catalogId" v-show="activeInfoTab === 'additional'" role="tabpanel" :id="fieldId + '-panel-additional'" :aria-labelledby="fieldId + '-tab-additional'">
+                  <CatalogPanel :key="'additional-' + catalogId" :id="catalogId" :active="activeInfoTab === 'additional'" />
+                </div>
+                <div v-if="catalogId" v-show="activeInfoTab === 'similar'" role="tabpanel" :id="fieldId + '-panel-similar'" :aria-labelledby="fieldId + '-tab-similar'">
+                  <CatalogPanel :key="'similar-' + catalogId" :id="catalogId" :active="activeInfoTab === 'similar'" similar />
+                </div>
+            <div v-show="activeInfoTab === 'info'" role="tabpanel" :id="fieldId + '-panel-info'" :aria-labelledby="fieldId + '-tab-info'" class="space-y-4">
             <div>
               <span class="flex items-center gap-2 text-sm opacity-70 font-semibold mb-1"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" /></svg>{{ $t('common.description') }}</span>
-              <p id="shared-game-description" ref="descriptionText" class="shared-game-description whitespace-pre-line break-words max-md:text-sm max-md:leading-relaxed" :class="descriptionExpanded ? '' : 'line-clamp-3 sm:line-clamp-none'">{{ game.description || $t('publicLibrary.descriptionUnavailable') }}</p>
+              <p id="shared-game-description" ref="descriptionText" class="shared-game-description whitespace-pre-line wrap-anywhere text-sm leading-relaxed text-base-content/85" :class="descriptionExpanded ? '' : 'line-clamp-3 sm:line-clamp-none'">{{ game.description || $t('publicLibrary.descriptionUnavailable') }}</p>
               <button v-if="descriptionOverflow || descriptionExpanded" type="button" class="btn btn-link btn-sm text-base-content underline-offset-4 px-0 sm:hidden" :aria-expanded="descriptionExpanded" aria-controls="shared-game-description" @click="descriptionExpanded = !descriptionExpanded">{{ descriptionExpanded ? $t('publicLibrary.collapseDescription') : $t('publicLibrary.readFullDescription') }}</button>
             </div>
             <div class="shared-game-info space-y-3">
@@ -143,7 +152,7 @@
                   <dd class="text-sm font-semibold break-words">{{ field.value || '—' }}</dd>
                 </div>
               </dl>
-              <dl v-if="game.metacritic_score || game.esrb_rating" class="flex flex-wrap items-center justify-evenly gap-x-10 gap-y-3 bg-base-300 rounded-xl p-3 w-full">
+              <dl v-if="game.metacritic_score || game.esrb_rating" class="flex flex-wrap items-center justify-evenly gap-4 bg-base-200 rounded-xl p-3 w-full">
                 <div v-if="game.metacritic_score" class="flex items-center gap-2">
                   <dt class="flex items-center gap-1.5 text-sm opacity-70"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" /></svg>Metacritic</dt>
                   <dd><div class="radial-progress font-bold text-lg" :class="getMetacriticColorClass(game.metacritic_score)" :style="{ '--value': game.metacritic_score, '--size': '4.2rem', '--thickness': '0.4rem' }" :aria-valuenow="game.metacritic_score" aria-label="Metacritic" role="progressbar">{{ game.metacritic_score }}</div></dd>
@@ -154,11 +163,15 @@
                 </div>
               </dl>
             </div>
-            <GameSeriesSection :game="game" @open-game="openSeriesGame" />
-            <div class="game-screenshots flex gap-3 overflow-x-auto" @wheel="scrollScreenshots">
+            </div>
+            <div v-show="activeInfoTab === 'series'" role="tabpanel" :id="fieldId + '-panel-series'" :aria-labelledby="fieldId + '-tab-series'">
+              <GameSeriesSection :game="game" @open-game="openSeriesGame" />
+            </div>
+            <div v-show="activeInfoTab === 'screens'" role="tabpanel" :id="fieldId + '-panel-screens'" :aria-labelledby="fieldId + '-tab-screens'" class="game-screenshots flex gap-3 overflow-x-auto"  @wheel="scrollScreenshots">
               <button v-for="(url, index) in screenshots" :key="index" type="button" class="shrink-0 rounded-box hover:opacity-90 transition-opacity" :aria-label="$t('publicLibrary.openScreenshot', [index + 1])" @click="openScreenshotModal(index)">
                 <img :src="url" :alt="`Screenshot ${index + 1}`" class="w-64 aspect-video object-cover rounded-box" loading="lazy" />
               </button>
+            </div>
             </div>
           </div>
         </div>
@@ -181,7 +194,9 @@
 <script setup>
 import { formatLocale, locale, t } from '../i18n/index.js';
 import ScreenshotViewer from '../components/ScreenshotViewer.vue';
-import { computed, defineAsyncComponent, onUnmounted, reactive, ref, watch } from 'vue';
+import CatalogPanel from '../components/CatalogPanel.vue';
+import GameInfoTabs from '../components/GameInfoTabs.vue';
+import { computed, useId, defineAsyncComponent, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { supabase } from '../supabase.js';
 import { useUserStore } from '../stores/user.js';
@@ -256,6 +271,10 @@ const selectedScreenshotIndex = ref(null);
 const groupDialog = ref(null);
 const addModal = ref(null);
 const game = ref(null);
+const fieldId = useId();
+const activeInfoTab = ref('info');
+const catalogId = computed(() => /^[1-9]\d{0,9}$/.test(String(game.value?.game_api_id)) ? game.value.game_api_id : null);
+watch(game, () => { activeInfoTab.value = 'info'; });
 const ownGameId = ref(null);
 const libraryChecking = ref(false);
 const libraryCheckError = ref('');
@@ -365,7 +384,7 @@ function getMetacriticColorClass(score) {
   return 'text-red-500 bg-base-200 border-red-500';
 }
 const screenshots = computed(() => {
-  try { const list = typeof game.value?.screenshot_urls === 'string' ? JSON.parse(game.value.screenshot_urls) : game.value?.screenshot_urls; return Array.isArray(list) ? list.filter(url => typeof url === 'string' && /^https?:\/\//.test(url)).slice(0, 20) : []; }
+  try { const list = typeof game.value?.screenshot_urls === 'string' ? JSON.parse(game.value.screenshot_urls) : game.value?.screenshot_urls; return Array.isArray(list) ? list.slice(1).filter(url => typeof url === 'string' && /^https?:\/\//.test(url)).slice(0, 20) : []; }
   catch { return []; }
 });
 function scrollScreenshots(event) {
@@ -507,12 +526,11 @@ async function openSeriesGame(entry) {
   gamePanel.value.scrollTop = 0;
   game.value = null; gameLoading.value = true; gameError.value = ''; descriptionExpanded.value = false;
   try {
-    const data = await gamesApi.getGameDetails(entry.id, { signal: gameController.signal });
+    const options = { signal: gameController.signal };
+    const { game: data, screenshots: images } = await gamesApi.getGameOverview(entry.id, options);
     if (current !== gameRevision) return;
-    const results = await Promise.allSettled([gamesApi.getGameScreenshots(entry.id, { signal: gameController.signal }), gamesApi.getGameSeries(entry.id, { signal: gameController.signal })]);
+    const series = await gamesApi.getGameSeries(entry.id, options).then(data => data.results || []).catch(() => []);
     if (current !== gameRevision) return;
-    const images = results[0].status === 'fulfilled' ? results[0].value : [];
-    const series = results[1].status === 'fulfilled' ? results[1].value.results || [] : [];
     game.value = catalogGameDetails(data, images, series);
   } catch { if (current === gameRevision) gameError.value = t('publicLibrary.gameInformationCouldntBeLoaded'); }
   finally { if (current === gameRevision) gameLoading.value = false; }

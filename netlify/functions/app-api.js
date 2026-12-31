@@ -8,5 +8,6 @@ exports.handler = async event => {
   try { payload = JSON.parse(event.body || '{}'); }
   catch { return { statusCode: 400, headers, body: JSON.stringify({ error: 'Neispravan zahtjev.' }) }; }
   const result = await appApi(payload, event.headers?.authorization, { ip: event.headers?.['x-nf-client-connection-ip'] || 'unknown' });
+  if (result.retryAfter) headers['Retry-After'] = String(result.retryAfter);
   return { statusCode: result.status, headers, body: JSON.stringify(result.data) };
 };

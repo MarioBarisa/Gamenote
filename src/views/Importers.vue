@@ -631,14 +631,14 @@ import { invalidateGames } from '../services/libraryCache.js';
   import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
   import { useUserStore } from '../stores/user';
   import { supabase } from '../supabase';
-import { useGamesApi } from '../services/gamesApi';
+import { optionalGameData, useGamesApi } from '../services/gamesApi';
 import { GAME_STATUS } from '../constants/gameStatus';
 import { hasAllAchievements } from '../services/importerStatus';
 import { Icon } from '../services/localIcons.js';
 import PsnCredit from '../components/PsnCredit.vue';
 import SteamImporter from '../components/SteamImporter.vue';
 import ImporterGameList from '../components/ImporterGameList.vue';
-import { loadImporterMetadata } from '../services/importerMetadata';
+import { createImporterLookup, loadImporterMetadata } from '../services/importerMetadata';
 import { resolveImporterGame, loadImporterChoices, saveImporterChoices } from '../services/importerResolution';
 import { httpUrl } from '../services/safeContent';
 import { otherPlatforms } from '../services/importerMatching';
@@ -661,7 +661,9 @@ import {
       const assertOwner = () => {
         if (disposed || !ownerId || userStore.user?.id !== ownerId) throw new Error(t('importers.theUserChangedReopenThe'));
       };
-      onBeforeUnmount(() => { disposed = true; });
+      const catalogController = new AbortController();
+      const signal = catalogController.signal;
+      onBeforeUnmount(() => { disposed = true; catalogController.abort(); });
   
       const activeTab = ref('psn');
       const isConnected = ref(hasPsnConnection());
@@ -941,6 +943,7 @@ const refreshDoneCount = ref(0);
         try {
           assertOwner();
           let index = await loadLibraryIndex();
+          const lookup = createImporterLookup(gamesApi, toImport.map(game => game.name), { byTitle: true, signal });
           for (const game of toImport) {
             assertOwner();
             const match = resolveImporterGame(psnLibraryRows, 'psn', game, psnChoices.value[game._key], index);
@@ -948,7 +951,7 @@ const refreshDoneCount = ref(0);
             if (match.row) continue;
             importProgress.value = t('importers.importingError', [game.name]);
             const extras = gameExtras.value[game._key] || defaultExtras();
-            const metadata = await loadImporterMetadata(gamesApi, game.name);
+            const metadata = await loadImporterMetadata(gamesApi, game.name, lookup);
             if (!metadata) { missingMetadata.push(game.name); importDone.value++; continue; }
             const row = { ...buildPsnRow(ownerId, game, extras), ...metadata };
             if (match.separate) row.title = game.name;
@@ -1209,11 +1212,17 @@ const refreshDoneCount = ref(0);
         migrateTotal.value = candidates.length;
         migrateDone.value = 0;
 
+        const matches = new Map();
         for (const g of candidates) {
+          assertOwner();
           migrateProgress.value = t('importers.scanning', [g.title]);
           const year = (g.release_date && String(g.release_date).slice(0, 4)) || null;
-          let match = null;
-          try { match = await gamesApi.matchGame(g.title, year); } catch (e) { match = null; }
+          const key = JSON.stringify([g.title, year]);
+          if (!matches.has(key)) {
+            const result = await gamesApi.matchGame(g.title, year, { work: 'import', signal }).catch(optionalGameData);
+            matches.set(key, result);
+          }
+          const match = matches.get(key);
 
           const oldId = String(g.game_api_id);
           let status = 'nomatch';
@@ -1261,20 +1270,14 @@ const refreshDoneCount = ref(0);
       }
     };
 
-    const buildGameMetadata = async (apiId, extra = {}) => {
+    const buildGameMetadata = (data, saved, extra = {}) => {
+      if (!data) throw new Error(t('importers.metadataIsUnavailableTryAgain'));
+      const { game: details, screenshots, series: seriesGames } = data;
       const update = { updated_at: new Date().toISOString(), ...extra };
-      const details = await gamesApi.getGameDetails(apiId);
-      if (!details?.id) throw new Error(t('importers.metadataIsUnavailableTryAgain'));
-      let screenshots = [];
-      let seriesGames = [];
-      try { screenshots = (await gamesApi.getGameScreenshots(apiId)) || []; } catch (e) { console.error('[Importers] screenshots failed:', e); }
-      try {
-        const sr = await gamesApi.getGameSeries(apiId);
-        seriesGames = (sr && sr.results) || [];
-      } catch (e) { console.error('[Importers] series failed:', e); }
-
-      update.background_image = details.background_image || null;
-      update.image_url = details.background_image || null;
+      if (details.background_image) {
+        update.background_image = details.background_image;
+        update.image_url = details.background_image;
+      }
       if (details.released != null) update.release_date = details.released;
       if (details.description_raw != null) update.description = details.description_raw;
       if (details.website != null) update.website_url = details.website;
@@ -1286,7 +1289,18 @@ const refreshDoneCount = ref(0);
       update.publishers_list = JSON.stringify((details.publishers || []).map(p => p.name));
 
       if (screenshots.length > 0) {
-        update.screenshot_urls = JSON.stringify(screenshots.map(s => s.image));
+        const images = screenshots.map(s => s.image);
+        if (images.length === 1 && images[0] === details.background_image_additional && saved) {
+          try {
+            const previous = Array.isArray(saved) ? saved : JSON.parse(saved);
+            if (Array.isArray(previous)) {
+              for (const url of previous.slice(1)) {
+                if (typeof url === 'string' && url && !images.includes(url)) images.push(url);
+              }
+            }
+          } catch { /* Zadrži novu naslovnu sliku. */ }
+        }
+        update.screenshot_urls = JSON.stringify(images);
       }
       if (seriesGames.length > 0) {
         update.series_games = JSON.stringify(seriesGames.map(sg => ({
@@ -1318,20 +1332,13 @@ const refreshDoneCount = ref(0);
         migrateTotal.value = toMigrate.length;
         let done = 0;
 
+        const lookup = createImporterLookup(gamesApi, toMigrate.map(g => g.newId), { signal });
         for (const g of toMigrate) {
+          assertOwner();
           migrateProgress.value = t('importers.migrating', [g.db.title]);
           migrateDone.value = done;
 
-          const year = (g.db.release_date && String(g.db.release_date).slice(0, 4)) || null;
-          const match = await gamesApi.matchGame(g.db.title, year);
-          const newId = match && match.id != null ? String(match.id) : (g.newId || null);
-          if (!newId) {
-            done++;
-            migrateDone.value = done;
-            continue;
-          }
-
-          const update = await buildGameMetadata(newId, { game_api_id: newId });
+          const update = buildGameMetadata(await lookup(g.newId), g.db.screenshot_urls, { game_api_id: g.newId });
 
           assertOwner();
           if (String(g.db.website_url || '').startsWith('https://store.steampowered.com/app/')) delete update.website_url;
@@ -1380,35 +1387,39 @@ const refreshDoneCount = ref(0);
       try {
         refreshLoading.value = true;
         const data = await fetchUserRows(supabase, 'games', userId);
-        const toRefresh = (data || []).filter(g => g.game_api_id != null && String(g.game_api_id).trim() !== '');
+        const toRefresh = (data || []).filter(g => /^0*[1-9]\d{0,9}$/.test(String(g.game_api_id)));
         if (!toRefresh.length) {
           refreshDoneCount.value = 0;
           return;
         }
         refreshTotal.value = toRefresh.length;
         let done = 0;
+        const lookup = createImporterLookup(gamesApi, toRefresh.map(g => String(g.game_api_id)), { signal });
         for (const g of toRefresh) {
+          assertOwner();
           refreshProgress.value = t('importers.refreshing', [g.title]);
           refreshDone.value = done;
           try {
-            const update = await buildGameMetadata(String(g.game_api_id));
+            const update = buildGameMetadata(await lookup(String(g.game_api_id)), g.screenshot_urls);
             assertOwner();
             if (String(g.website_url || '').startsWith('https://store.steampowered.com/app/')) delete update.website_url;
-            const { error: updateError } = await supabase.from('games').update(update).eq('user_id', userId).eq('id', g.id);
-            if (updateError) refreshError.value = t('importers.someGamesWerentRefreshed', { reason: updateError.message || t('importers.fetchFailed') });
+            const { data: updated, error: updateError } = await supabase.from('games').update(update)
+              .eq('user_id', userId).eq('id', g.id).eq('game_api_id', g.game_api_id).select('id');
+            if (updateError || updated?.length !== 1) refreshError.value = t('importers.someGamesWerentRefreshed', { reason: updateError?.message || t('importers.fetchFailed') });
             else {
               invalidateGames(userId);
               done++;
             }
           } catch (e) {
             refreshError.value = t('importers.someGamesWerentRefreshed', { reason: e.message || t('importers.fetchFailed') });
+            if (e.retryAfter || e.status === 429 || signal.aborted) break;
           }
           refreshDone.value = done;
         }
         refreshDoneCount.value = done;
         refreshProgress.value = '';
         refreshTotal.value = 0;
-        showToast(t('importers.gamesRefreshedFromTheGamenoteApi', [done]));
+        if (!refreshError.value) showToast(t('importers.gamesRefreshedFromTheGamenoteApi', [done]));
       } catch (e) {
         refreshError.value = e?.message || t('importers.refreshFailed');
         refreshProgress.value = '';

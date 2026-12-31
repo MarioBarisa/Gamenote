@@ -43,6 +43,28 @@ export function changeGameStatus(form, status) {
   form.status = status;
 }
 
+const supportedPlatforms = [
+  'PC', 'PlayStation 5', 'PlayStation 4', 'Xbox Series X/S', 'Xbox One',
+  'Nintendo Switch', 'Nintendo Switch 2', 'iOS', 'Android',
+];
+
+export function newGamePlatforms(game) {
+  let list = game.platforms ?? game.platforms_list;
+  if (typeof list === 'string') {
+    try { list = JSON.parse(list); } catch { list = []; }
+  }
+  if (!Array.isArray(list) || !list.length) list = [game.platform];
+  const names = new Set(list.map(item => {
+    const name = String(item?.platform?.name ?? item?.name ?? item ?? '').trim().toLowerCase();
+    if (name === 'pc (microsoft windows)') return 'pc';
+    if (name === 'xbox series x|s') return 'xbox series x/s';
+    return name;
+  }));
+  const options = supportedPlatforms.filter(name => names.has(name.toLowerCase()));
+  const selected = options.includes(game.platform) ? game.platform : options.length > 1 ? '' : options[0] || 'Other';
+  return { options: [...options, 'Other'], selected };
+}
+
 export function progressModeForPlatform(platform) {
   const value = String(platform || '').toLowerCase();
   if (value.includes('playstation')) return 'trophies_psn';

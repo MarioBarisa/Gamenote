@@ -1,4 +1,23 @@
 {
+  "catalog": {
+    "openInTab": "Otvori u novoj kartici",
+    "additional": "Dodatne informacije",
+    "similar": "Slične igre",
+    "loading": "Učitavam podatke…",
+    "noSimilar": "Nema sličnih igara.",
+    "noDuration": "Još nema procjene trajanja za ovu igru.",
+    "duration": "Procijenjeno trajanje",
+    "story": "Glavna priča",
+    "extras": "Priča i dodaci",
+    "complete": "Sve (100 %)",
+    "modes": "Načini igranja",
+    "perspectives": "Perspektiva",
+    "themes": "Teme",
+    "type": "Vrsta igre",
+    "developers": "Razvojni studio",
+    "engines": "Engine",
+    "noEngine": "Nema podataka"
+  },
   "admin": {
     "title": "Administracija",
     "description": "Pregled sustava, računa i ovlasti za Gamenote.",

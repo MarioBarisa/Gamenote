@@ -22,9 +22,10 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
   const avatarChecks = [];
   let lastShareSave;
   const avatarPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const hero = 'https://screenshots.fixture.test/hero.svg';
   const screenshotUrls = ['https://screenshots.fixture.test/1.svg', 'https://screenshots.fixture.test/2.svg', 'https://screenshots.fixture.test/3.svg'];
   const description = `Opis vlasnikove igre.\n\n${'Istraži svijet igre, upoznaj likove i otkrij nove izazove kroz priču i različite zadatke. '.repeat(10)}`;
-  const game = { release_date: '2021-01-01', series_games: JSON.stringify([{ id: 11, name: 'Prethodna iz serijala', released: '2020-01-01' }, { id: 13, name: 'Sljedeća iz serijala', released: '2022-01-01' }]), screenshot_urls: JSON.stringify(screenshotUrls), id: 'game-a', title: 'Javna igra', platform: 'PC', play_time: 25, rating: 5, status: 'completed', genre: 'RPG', description, image_url: '/favicon.svg', created_at: '2026-01-01', end_date: '2026-01-05' };
+  const game = { release_date: '2021-01-01', series_games: JSON.stringify([{ id: 11, name: 'Prethodna iz serijala', released: '2020-01-01' }, { id: 13, name: 'Sljedeća iz serijala', released: '2022-01-01' }]), screenshot_urls: JSON.stringify([hero, ...screenshotUrls]), id: 'game-a', title: 'Javna igra', platform: 'PC', platforms_list: JSON.stringify(['PC', 'PlayStation 5']), play_time: 25, rating: 5, status: 'completed', genre: 'RPG', description, image_url: '/favicon.svg', created_at: '2026-01-01', end_date: '2026-01-05' };
   Object.assign(game, { game_api_id: '12', publisher: 'Javni izdavač', developers: '["Javni studio"]', metacritic_score: 87, esrb_rating: 'Teen' });
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
@@ -34,7 +35,9 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
       const input = route.request().postDataJSON();
       if (input.action === 'avatar') { avatarUploads.push(input); return route.fulfill({ json: { url: 'https://avatars.fixture.test/upload.png' } }); }
       if (input.action === 'avatar-image') { avatarChecks.push(input.url); return route.fulfill({ json: { image: `data:image/png;base64,${avatarPng.toString('base64')}` } }); }
-      if (input.path === '/games/13') return route.fulfill({ json: { id: 13, name: 'Sljedeća iz serijala', released: '2022-01-01', platforms: [{ platform: { name: 'PC' } }] } });
+      if (input.path === '/games/12') return route.fulfill({ json: { id: 12, display: { profile: { modes: [{ name: 'Co-op' }] } } } });
+      if (input.path === '/games/12/similar') return route.fulfill({ json: { results: [{ id: 13, name: 'Slična igra', background_image_additional: hero }] } });
+      if (input.path === '/games/13/overview') return route.fulfill({ json: { game: { id: 13, name: 'Sljedeća iz serijala', released: '2022-01-01', platforms: [{ platform: { name: 'PC' } }] }, screenshots: { results: [] } } });
       if (input.path === '/games/13/game-series') return route.fulfill({ json: { results: [{ id: 11, name: 'Prethodna iz serijala', released: '2020-01-01' }] } });
       return route.fulfill({ json: { results: [] } });
     }
@@ -171,8 +174,9 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
     await page.screenshot({ path: join(artifacts, `public-library-${width}.png`), fullPage: true });
     await page.getByRole('button', { name: 'Pogledaj igru: Javna igra' }).click();
     const detail = page.getByRole('dialog', { name: 'Javna igra', exact: true });
-    await expect(detail.getByRole('heading', { name: 'Serijal', exact: true })).toBeVisible();
-    const ordered = await detail.locator('.game-series').evaluate(el => el.previousElementSibling?.matches('.shared-game-info') && el.previousElementSibling.querySelectorAll('dl').length === 2 && el.nextElementSibling?.classList.contains('game-screenshots'));
+    const gameTab = name => detail.getByRole('tab', { name, exact: true });
+    await expect(detail.getByRole('tab').nth(1)).toHaveAccessibleName('Slike igre');
+    await expect(detail.locator('.shared-game-info dl')).toHaveCount(2);
     const info = detail.locator('.shared-game-info');
     await expect(info.getByText('Početak igranja', { exact: true })).toHaveCount(0);
     await expect(info.getByText('Završetak igranja', { exact: true })).toHaveCount(0);
@@ -181,7 +185,12 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
     await expect(info.getByRole('img', { name: 'Teen', exact: true })).toHaveAttribute('src', 'https://www.esrb.org/wp-content/uploads/2019/05/T.svg');
     await expect(info.getByText('Razvojni studio', { exact: true })).toHaveCount(0);
     await expect(info.locator('dt svg')).toHaveCount(4);
-    assert.equal(ordered, true);
+    await gameTab('Dodatne informacije').click();
+    await expect(detail.getByText('Co-op')).toBeVisible();
+    await gameTab('Slične igre').click();
+    await expect(detail.getByRole('button', { name: 'Slična igra' })).toBeVisible();
+    await gameTab('Serija igara').click();
+    await expect(detail.getByRole('heading', { name: 'Serijal', exact: true })).toBeVisible();
     const seriesImages = detail.locator('.game-series button img');
     await expect(seriesImages).toHaveCount(2);
     for (const image of await seriesImages.all()) {
@@ -193,6 +202,7 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
     }
     await expect(detail.getByRole('button', { name: 'Podijeli igru', exact: true })).toHaveCount(0);
     await expect(detail.getByRole('link', { name: 'Napravi profil', exact: true })).toHaveCount(0);
+    await gameTab('Informacije').click();
     const gameDescription = detail.locator('.shared-game-description');
     if (width < 768) {
       const summary = detail.locator('.shared-game-summary');
@@ -227,6 +237,7 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
       await expect(gameDescription).toHaveCSS('-webkit-line-clamp', 'none');
     }
     await expect(detail.locator('.shared-game-actions').getByRole('button', { name: 'Zatvori igru', exact: true })).toHaveCount(0);
+    await gameTab('Slike igre').click();
     if (width === 1440) {
       const strip = detail.locator('.game-screenshots');
       await strip.evaluate(element => { element.scrollLeft = 0; });
@@ -267,6 +278,7 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
     await expect(screenshotDialog).toBeHidden();
     await expect(detail).toBeVisible();
     await page.screenshot({ path: join(artifacts, `public-game-series-${width}.png`), fullPage: true });
+    await gameTab('Informacije').click();
     if (width < 640) await readDescription.click();
     if (width === 390) await page.mouse.click(4, 4);
     else await detail.getByRole('button', { name: 'Zatvori igru', exact: true }).first().click();
@@ -283,8 +295,9 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
   await expect(page.getByRole('button', { name: 'Pogledaj igru: Javna igra' })).toBeVisible();
   await expect(linkedGame).toBeHidden();
   await page.evaluate(() => window.auditRouter.push('/player-a'));
-  game.screenshot_urls = JSON.stringify([screenshotUrls[0]]);
+  game.screenshot_urls = JSON.stringify([hero, screenshotUrls[0]]);
   await page.getByRole('button', { name: 'Pogledaj igru: Javna igra', exact: true }).click();
+  await page.getByRole('tab', { name: 'Slike igre', exact: true }).click();
   await page.getByRole('button', { name: 'Otvori screenshot 1', exact: true }).click();
   const singleScreenshot = page.getByRole('dialog', { name: 'Pregled screenshotova', exact: true });
   await expect(singleScreenshot.locator('.screenshot-counter')).toHaveText('1 / 1');
@@ -294,7 +307,7 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
   await page.evaluate(() => window.auditRouter.push('/player-a?status=playing'));
   await expect(singleScreenshot).toBeHidden();
   await page.locator('dialog[aria-labelledby="shared-game-title"] .modal-box').getByRole('button', { name: 'Zatvori igru', exact: true }).click();
-  game.screenshot_urls = JSON.stringify(screenshotUrls);
+  game.screenshot_urls = JSON.stringify([hero, ...screenshotUrls]);
   await page.getByRole('button', { name: '5/5', exact: true }).click();
   await expect(page).toHaveURL(/status=rated-5/);
   await expect(page.getByRole('button', { name: '5/5', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -351,10 +364,12 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
   await expect(page.getByText('Opis vlasnikove igre')).toBeVisible();
   assert.equal(page.url(), before);
   const gameDialog = page.getByRole('dialog', { name: 'Javna igra', exact: true });
+  await gameDialog.getByRole('tab', { name: 'Serija igara' }).click();
   await gameDialog.getByRole('button', { name: 'Sljedeća igra: Sljedeća iz serijala' }).click();
   const related = page.getByRole('dialog', { name: 'Sljedeća iz serijala', exact: true });
   await expect(related).toBeVisible();
   await expect(related.getByRole('button', { name: 'Pročitaj cijeli opis', exact: true })).toHaveCount(0);
+  await related.getByRole('tab', { name: 'Serija igara' }).click();
   await expect(related.getByText('Ova igra je najnovija u seriji! 😊', { exact: true })).toBeVisible();
   assert.equal(page.url(), before);
   await related.getByRole('button', { name: 'Zatvori igru', exact: true }).first().click();
@@ -483,7 +498,10 @@ export async function checkLibrarySharing(browser, origin, artifacts) {
   await addDialog.getByLabel('Status', { exact: true }).selectOption('backlog');
   await expect(dates.first()).toHaveValue('');
   await expect(dates.last()).toHaveValue('');
-  await addDialog.getByLabel('Platforma', { exact: true }).fill('PlayStation 5');
+  const sharedPlatform = addDialog.getByLabel('Platforma', { exact: true });
+  await expect(sharedPlatform).toHaveValue('PC');
+  await expect(sharedPlatform.locator('option:not(:disabled)')).toHaveText(['PC', 'PlayStation 5', 'Other']);
+  await sharedPlatform.selectOption('PlayStation 5');
   for (const failure of [{ code: '42501', message: 'Tehnička poruka' }, { message: 'Testna greška dodavanja' }]) {
     gameSaveFailure = failure;
     await addDialog.getByRole('button', { name: 'Dodaj u Gamenote', exact: true }).click();

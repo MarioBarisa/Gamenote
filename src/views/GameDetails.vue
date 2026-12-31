@@ -34,11 +34,10 @@
       </div>
 
       <!-- 1. Hero header -->
-      <div class="hero min-h-[220px] sm:min-h-[400px] md:min-h-[450px] lg:min-h-[400px] mb-6 rounded-box overflow-hidden relative shadow-xl" 
-           :style="`background-image: url(${game.background_image || game.image_url || 'https://placehold.co/1200x400?text=No+Image'}); background-position: center; background-size: cover;`">
-        <img v-if="screenshots[0]" :src="screenshots[0]" alt="" class="hidden lg:block absolute inset-0 w-full h-full object-cover" />
-        <div class="hero-overlay bg-gradient-to-t from-base-100 to-transparent opacity-90"></div>
-        <div class="hero-content text-neutral-content w-full h-full flex flex-col justify-between items-start !p-4 sm:!p-8">
+      <div class="hero min-h-[220px] sm:min-h-[300px] md:min-h-[350px] lg:min-h-[clamp(25rem,34vw,38rem)] mb-6 rounded-box overflow-hidden relative shadow-xl">
+        <img :src="gallery[0] || game.background_image || game.image_url || '/game-placeholder.svg'" alt="" class="absolute inset-0 w-full h-full object-cover object-center lg:object-[50%_20%]" fetchpriority="high" />
+        <div class="hero-overlay relative bg-gradient-to-t from-black/80 to-transparent"></div>
+        <div class="hero-content relative text-neutral-content w-full h-full flex flex-col justify-between items-start !p-4 sm:!p-8">
           <div class="flex w-full justify-between items-start">
             <router-link to="/library" class="btn btn-sm btn-ghost bg-black/65 hover:bg-black/80 text-white backdrop-blur-sm">{{ $t('common.back') }}</router-link>
             <button @click="shareGame" class="btn btn-sm btn-ghost bg-black/65 hover:bg-black/80 text-white backdrop-blur-sm gap-2">
@@ -48,9 +47,9 @@
           </div>
           <div class="mt-auto w-full lg:flex lg:items-end lg:gap-5">
             <div v-if="coverImage" class="hidden lg:block shrink-0">
-              <img :src="coverImage" :alt="game.title" class="w-[8.2rem] h-[11.4rem] object-cover rounded-lg shadow-xl ring-1 ring-white/20" />
+              <img :src="coverImage" :alt="game.title" class="w-40 xl:w-48 aspect-[5/7] object-cover rounded-lg shadow-xl ring-1 ring-white/20" />
             </div>
-            <h1 class="text-3xl sm:text-4xl md:text-5xl font-bold text-white drop-shadow-lg">{{ game.title }}</h1>
+            <h1 class="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight text-white drop-shadow-lg [overflow-wrap:anywhere]">{{ game.title }}</h1>
           </div>
         </div>
       </div>
@@ -75,10 +74,10 @@
                 </div>
               </div>
 
-              <div v-if="gameStatus" class="flex flex-wrap items-center gap-2 text-base mb-3">
-                <span class="text-xs font-semibold uppercase tracking-wide opacity-60 shrink-0">{{ $t('gameDetails.status') }}</span>
+              <div v-if="gameStatus" class="flex flex-wrap items-center justify-center gap-2 text-base mb-3">
+                <span class="text-xs font-semibold uppercase tracking-wide opacity-60 lg:opacity-80 shrink-0">{{ $t('gameDetails.status') }}</span>
                 <button type="button" ref="statusBadge"
-                  class="badge badge-sm relative cursor-pointer font-semibold whitespace-normal text-center leading-tight h-auto py-1 max-w-full
+                  class="badge badge-md min-h-8 max-lg:text-sm! max-lg:px-3! lg:text-base lg:px-3.5 relative cursor-pointer font-semibold whitespace-normal text-center leading-tight h-auto py-1 max-w-full
                     motion-safe:transition-colors has-[.local-effect]:duration-0 has-[.local-effect]:bg-transparent
                     has-[.local-effect]:border-transparent has-[.local-effect]:text-transparent"
                   :class="statusBadgeClass" @click="enterEditMode('status')">
@@ -88,27 +87,27 @@
 
               <!-- Compact stat tiles -->
               <div class="grid grid-cols-2 gap-2">
-                <button type="button" @click="enterEditMode('rating')" class="stat min-w-0 text-left cursor-pointer hover:bg-base-300/70 rounded-xl bg-base-300 px-3 py-2.5 min-h-0">
+                <button type="button" @click="enterEditMode('rating')" class="stat lg:border-0 min-w-0 text-left cursor-pointer hover:bg-base-300/70 rounded-xl bg-base-300 px-3 py-2.5 min-h-0">
                   <span class="stat-title text-xs uppercase tracking-wide opacity-80 font-semibold mb-1">{{ $t('common.rating') }}</span>
-                  <span class="stat-value text-base font-semibold flex items-center gap-1">
-                    <span class="flex gap-0.5">
+                  <span class="stat-value min-w-0 text-base lg:text-lg lg:leading-6 tabular-nums font-semibold flex items-center gap-1">
+                    <span class="flex gap-0.5 min-w-0 max-[360px]:gap-0">
                       <svg v-for="star in 5" :key="star" class="w-4 h-4 sm:w-5 sm:h-5" :class="star <= (game.rating || 0) ? 'text-amber-400' : 'text-base-content/25'" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 0 0 .95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 0 0-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 0 0-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 0 0-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 0 0 .951-.69l1.07-3.292z"/></svg>
                     </span>
                     <span>{{ game.rating || 0 }}/5</span>
                   </span>
                 </button>
-                <button type="button" @click="enterEditMode('hours')" class="stat min-w-0 text-left cursor-pointer hover:bg-base-300/70 rounded-xl bg-base-300 px-3 py-2.5 min-h-0">
+                <button type="button" @click="enterEditMode('hours')" class="stat lg:border-0 min-w-0 text-left cursor-pointer hover:bg-base-300/70 rounded-xl bg-base-300 px-3 py-2.5 min-h-0">
                   <span class="stat-title text-xs uppercase tracking-wide opacity-80 font-semibold mb-1">{{ $t('gameDetails.playing') }}</span>
-                  <span class="stat-value text-base font-semibold flex items-center gap-1.5">
+                  <span class="stat-value min-w-0 text-base lg:text-lg lg:leading-6 tabular-nums font-semibold flex items-center gap-1.5">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 opacity-80 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
                     <span>{{ game.play_time != null ? `${game.play_time}h` : '—' }}</span>
                   </span>
                 </button>
-                <button type="button" @click="enterEditMode('start')" class="stat min-w-0 text-left cursor-pointer hover:bg-base-300/70 rounded-xl bg-base-300 px-3 py-2.5 min-h-0 col-span-2">
+                <button type="button" @click="enterEditMode('start')" class="stat lg:border-0 min-w-0 text-left cursor-pointer hover:bg-base-300/70 rounded-xl bg-base-300 px-3 py-2.5 min-h-0 col-span-2">
                   <span class="stat-title text-xs uppercase tracking-wide opacity-80 font-semibold mb-1">{{ $t('gameDetails.period') }}</span>
-                  <span class="stat-value text-base font-semibold flex items-center gap-1.5">
+                  <span class="stat-value min-w-0 text-base lg:text-lg lg:leading-6 tabular-nums font-semibold flex items-center gap-1.5">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 opacity-80 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"/></svg>
-                    <span v-if="game.start_date || game.end_date" class="text-sm font-semibold leading-snug">
+                    <span v-if="game.start_date || game.end_date" class="text-sm font-semibold leading-snug whitespace-normal">
                       <template v-if="game.start_date">{{ formatDate(game.start_date) }}</template>
                       <template v-if="game.start_date && game.end_date"> – {{ formatDate(game.end_date) }}</template>
                       <template v-else-if="!game.start_date && game.end_date">{{ $t('common.to') }} {{ formatDate(game.end_date) }}</template>
@@ -120,15 +119,15 @@
 
               <!-- Progress -->
               <button type="button" @click="enterEditMode('progress')" v-if="progressMode && progressMode.kind !== 'rank' && game.progress_value != null && game.progress_total > 0" class="mt-3 w-full cursor-pointer space-y-1 rounded-lg text-left hover:bg-base-300/50">
-                <span class="block w-full bg-gray-700 rounded-full h-2 overflow-hidden">
-                  <span class="block bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 h-2 rounded-full transition-all" :style="{ width: `${progressPercent}%` }"></span>
+                <span class="block w-full bg-base-content/15 rounded-full h-2 overflow-hidden">
+                  <span class="block bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 h-full rounded-full motion-safe:transition-all" :style="{ width: `${progressPercent}%` }"></span>
                 </span>
-                <span class="flex justify-between items-center text-xs">
+                <span class="flex justify-between items-center text-xs lg:text-sm">
                   <span class="font-semibold">{{ validatedProgressValue }}/{{ game.progress_total }} {{ progressMode.label }}</span>
-                  <span class="opacity-70">{{ progressPercent }}%</span>
+                  <span class="opacity-70 lg:opacity-100 lg:font-bold">{{ progressPercent }}%</span>
                 </span>
                 <span class="block text-xs text-right">
-                  <span v-if="remainingCount > 0" class="opacity-50">{{ $t('gameDetails.missing') }} {{ remainingCount }} {{ progressMode.defaultUnit }}</span>
+                  <span v-if="remainingCount > 0" class="opacity-50 lg:opacity-75">{{ $t('gameDetails.missing') }} {{ remainingCount }} {{ progressMode.defaultUnit }}</span>
                   <span v-else-if="progress.complete" class="text-success font-semibold">{{ $t('gameDetails.complete') }}</span>
                 </span>
               </button>
@@ -136,9 +135,9 @@
               <!-- Bilješke -->
               <div v-if="game.notes" class="bg-base-300 rounded-xl p-2.5 mt-3">
                 <div class="flex items-center justify-between mb-1">
-                  <span class="text-xs opacity-60 font-semibold uppercase tracking-wide">{{ $t('common.notes') }}</span>
+                  <span class="text-xs opacity-60 lg:opacity-75 font-semibold uppercase tracking-wide">{{ $t('common.notes') }}</span>
                 </div>
-                <p class="text-sm leading-relaxed whitespace-pre-wrap">{{ notesExcerpt }}</p>
+                <p class="text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{{ notesExcerpt }}</p>
                 <button
                   v-if="notesHasMore"
                   @click="showNotesModal = true"
@@ -165,7 +164,7 @@
               <!-- Kolekcije -->
               <div class="bg-base-300/50 rounded-xl p-2.5 mt-3">
                 <div class="flex items-center justify-between mb-1.5">
-                  <span class="text-xs opacity-60 font-semibold uppercase tracking-wide">{{ $t('gameDetails.collections') }}</span>
+                  <span class="text-xs opacity-60 lg:opacity-75 font-semibold uppercase tracking-wide">{{ $t('gameDetails.collections') }}</span>
                 </div>
                 <div v-if="gameGroups.length === 0" class="text-xs opacity-75 italic mb-1.5">{{ $t('gameDetails.thisGameIsntInAny') }}</div>
                 <div v-else class="flex flex-wrap gap-1.5 mb-1.5">
@@ -190,48 +189,19 @@
           <div class="card bg-base-200 shadow-xl lg:col-span-3 self-stretch">
             <div class="card-body p-3 sm:p-4 flex flex-col">
               <div class="flex flex-col flex-1">
-              <div role="tablist" class="tabs tabs-lift" @keydown="handleTabKeys">
-                <button role="tab" class="tab tab-lifted gap-1.5" :class="activeInfoTab === 'info' ? 'tab-active [--tab-bg:var(--color-base-300)]!' : 'opacity-60 hover:opacity-100'" :aria-selected="activeInfoTab === 'info'" @click="activeInfoTab = 'info'" :aria-label="$t('common.information')" :id="fieldId + '-tab-info'" :aria-controls="fieldId + '-panel-info'" :tabindex="activeInfoTab === 'info' ? 0 : -1">
-                  <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 sm:w-4 sm:h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.25 11.25l.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" /></svg>
-                  <span class="hidden sm:inline font-bold">{{ $t('common.information') }}</span>
-                </button>
-                <button v-if="seriesGames.length > 0" role="tab" class="tab tab-lifted gap-1.5" :class="activeInfoTab === 'series' ? 'tab-active [--tab-bg:var(--color-base-300)]!' : 'opacity-60 hover:opacity-100'" :aria-selected="activeInfoTab === 'series'" @click="activeInfoTab = 'series'" :aria-label="$t('common.gameSeries')" :id="fieldId + '-tab-series'" :aria-controls="fieldId + '-panel-series'" :tabindex="activeInfoTab === 'series' ? 0 : -1">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6 sm:w-4 sm:h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM3.75 12h.007v.008H3.75V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 5.25h.007v.008H3.75v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" /></svg>
-                  <span class="hidden sm:inline font-bold">{{ $t('common.gameSeries') }}</span>
-                </button>
-                <button v-if="screenshots.length > 0" role="tab" class="tab tab-lifted gap-1.5" :class="activeInfoTab === 'screens' ? 'tab-active [--tab-bg:var(--color-base-300)]!' : 'opacity-60 hover:opacity-100'" :aria-selected="activeInfoTab === 'screens'" @click="activeInfoTab = 'screens'" :aria-label="$t('common.gameImages')" :id="fieldId + '-tab-screens'" :aria-controls="fieldId + '-panel-screens'" :tabindex="activeInfoTab === 'screens' ? 0 : -1">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6 sm:w-4 sm:h-4"><path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" /></svg>
-                  <span class="hidden sm:inline font-bold">{{ $t('common.gameImages') }}</span>
-                </button>
-              </div>
+              <GameInfoTabs v-model="activeInfoTab" :field-id="fieldId" :screens="screenshots.length > 0" :series="seriesGames.length > 0" :additional="!!catalogId" :similar="!!catalogId" />
 
-              <div class="p-4 flex flex-col flex-1 gap-3 bg-base-300 rounded-b-xl rounded-tr-xl" :class="activeInfoTab === 'info' ? 'rounded-tl-none' : 'rounded-tl-xl'">
+              <div class="p-3 sm:p-4 flex flex-col flex-1 gap-3 bg-base-300 rounded-box" :class="{ 'rounded-tl-none': activeInfoTab === 'info' }">
+                <div v-if="catalogId" v-show="activeInfoTab === 'additional'" role="tabpanel" :id="fieldId + '-panel-additional'" :aria-labelledby="fieldId + '-tab-additional'">
+                  <CatalogPanel :key="'additional-' + catalogId" :id="catalogId" :active="activeInfoTab === 'additional'" />
+                </div>
+                <div v-if="catalogId" v-show="activeInfoTab === 'similar'" role="tabpanel" :id="fieldId + '-panel-similar'" :aria-labelledby="fieldId + '-tab-similar'">
+                  <CatalogPanel :key="'similar-' + catalogId" :id="catalogId" :active="activeInfoTab === 'similar'" similar />
+                </div>
               <div v-show="activeInfoTab === 'info'" class="flex flex-col gap-3 flex-1" role="tabpanel" :id="fieldId + '-panel-info'" :aria-labelledby="fieldId + '-tab-info'">
-                <!-- Platforme -->
-                <div v-if="platformList.length > 0" class="flex items-center justify-between gap-2">
-                  <span class="flex items-center gap-2 text-sm opacity-70 shrink-0">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 0 0 2.25-2.25V6.75a2.25 2.25 0 0 0-2.25-2.25H6.75A2.25 2.25 0 0 0 4.5 6.75v10.5a2.25 2.25 0 0 0 2.25 2.25Zm.75-12h9v9h-9v-9Z" /></svg>
-                    {{ $t('common.platforms') }}
-                  </span>
-                  <div class="flex flex-wrap items-center justify-end gap-2">
-                    <span v-for="p in platformList" :key="p" class="tooltip tooltip-top flex items-center justify-center" :data-tip="p" :title="p">
-                        <PlatformIcon :name="p" class="w-5 h-5 sm:w-6 sm:h-6" />
-                      </span>
-                  </div>
-                </div>
-
-                <!-- Žanr -->
-                <div v-if="getGenres()" class="flex items-center justify-between gap-2">
-                  <span class="flex items-center gap-2 text-sm opacity-70 shrink-0">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 0 0 5.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 0 0 9.568 3Z" /></svg>
-                    {{ $t('common.genre') }}
-                  </span>
-                  <span class="text-sm font-semibold text-right">{{ getGenres() }}</span>
-                </div>
-
                 <!-- Metacritic + ESRB -->
-                <div class="flex flex-wrap items-center justify-evenly gap-x-10 gap-y-3 bg-base-300 rounded-xl p-3 w-full">
-                  <div v-if="game.metacritic_score" class="flex items-center gap-2">
+                <div v-if="game.metacritic_score || game.esrb_rating" class="@container flex flex-wrap items-center justify-evenly gap-4 bg-base-200 rounded-box p-3">
+                  <div v-if="game.metacritic_score" class="flex items-center gap-2 @max-[19.5rem]:flex-col @max-[19.5rem]:text-center">
                     <span class="flex items-center gap-1.5 text-sm opacity-70">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" /></svg>
                       Metacritic
@@ -240,9 +210,9 @@
                       :class="getMetacriticColorClass(game.metacritic_score)"
                       :style="`--value:${game.metacritic_score || 0}; --size:4.2rem; --thickness:0.4rem;`"
                       :aria-valuenow="game.metacritic_score"
-                      role="progressbar">{{ game.metacritic_score }}</div>
+                      aria-label="Metacritic" role="progressbar">{{ game.metacritic_score }}</div>
                   </div>
-                  <div v-if="game.esrb_rating" class="flex items-center gap-2">
+                  <div v-if="game.esrb_rating" class="flex items-center gap-2 @max-[19.5rem]:flex-col @max-[19.5rem]:text-center">
                     <span class="flex items-center gap-1.5 text-sm opacity-70">
                       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z" /></svg>
                       ESRB
@@ -256,81 +226,59 @@
                   </div>
                 </div>
 
-                <!-- Izdavač -->
-                <div v-if="getPublishers()" class="flex items-center justify-between gap-2">
-                  <span class="flex items-center gap-2 text-sm opacity-70 shrink-0">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h1.5c.621 0 1.125.504 1.125 1.125V21" /></svg>
-                    {{ $t('common.publisherLabel') }}
-                  </span>
-                  <span class="text-sm font-semibold text-right">{{ getPublishers() }}</span>
-                </div>
+                <GameFacts :platforms="platformList" :genres="getGenres()" :publisher="getPublishers()" :released="formatDate(game.release_date)" />
 
-                <!-- Opis -->
-                <div v-if="game.description">
-                  <span class="flex items-center gap-2 text-sm opacity-70 font-semibold mb-1">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4 shrink-0"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" /></svg>
-                    {{ $t('common.description') }}
-                  </span>
-                  <p ref="descriptionRef" class="text-sm opacity-75 leading-relaxed" :class="showFullDescription ? '' : 'line-clamp-3'">{{ game.description }}</p>
-                  <button
-                    v-if="descriptionOverflows || showFullDescription"
-                    @click="toggleDescription"
-                    class="btn btn-link btn-xs px-0 text-primary no-underline hover:underline gap-0.5 text-sm"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19 9-7 7-7-7" /></svg>
-                    {{ showFullDescription ? $t('gameDetails.showLess') : $t('gameDetails.showMore') }}
-                  </button>
-                </div>
+                <CatalogDescription v-if="game.description" :key="game.id" :text="game.description" />
               </div>
 
               <div v-if="seriesGames.length > 0" v-show="activeInfoTab === 'series'" class="flex flex-col gap-3 flex-1" role="tabpanel" :id="fieldId + '-panel-series'" :aria-labelledby="fieldId + '-tab-series'">
                 <!-- Prethodna igra -->
-                <div
+                <button type="button"
                   v-if="previousGame"
-                  class="card card-side bg-base-300 shadow cursor-pointer hover:shadow-md hover:bg-base-300/70 transition-all"
+                  class="card card-side bg-base-200 text-left cursor-pointer hover:ring-2 hover:ring-primary"
                   @click="navigateToSeriesGame(previousGame)"
                 >
-                  <figure class="w-28 shrink-0">
+                  <span class="w-16 sm:w-24 shrink-0 self-center ml-3 my-3">
                     <img
-                      :src="previousGame.background_image || 'https://placehold.co/160x120?text=No+Image'"
-                      :alt="previousGame.name"
-                      class="w-full h-full object-cover rounded-l-2xl"
+                      :src="previousGame.background_image || '/game-placeholder.svg'"
+                      alt=""
+                      class="w-full aspect-[2/3] object-contain rounded-lg"
                     />
-                  </figure>
-                  <div class="card-body p-3 justify-between">
-                    <div>
-                      <p class="text-xs opacity-50 font-semibold uppercase tracking-wide mb-1">{{ $t('gameDetails.previous') }}</p>
-                      <h4 class="font-bold text-sm leading-snug">{{ previousGame.name }}</h4>
-                      <p class="text-xs opacity-50 mt-0.5">{{ previousGame.released ? new Date(previousGame.released).getFullYear() : '' }}</p>
-                    </div>
+                  </span>
+                  <span class="card-body min-w-0 p-3 justify-center wrap-anywhere">
+                    <span>
+                      <span class="block text-xs text-base-content/75 font-semibold uppercase tracking-wide mb-1">{{ $t('gameSeriesSection.previousGame') }}</span>
+                      <span class="block font-bold text-sm leading-snug">{{ previousGame.name }}</span>
+                      <span class="block text-xs text-base-content/75 mt-0.5">{{ previousGame.released ? new Date(previousGame.released).getFullYear() : '' }}</span>
+                    </span>
                     <span v-if="libraryGameIdMap[previousGame.id]" class="badge badge-sm badge-success self-start">{{ $t('gameDetails.inLibrary') }}</span>
                     <span v-else class="badge badge-sm badge-ghost self-start">API</span>
-                  </div>
-                </div>
+                  </span>
+                </button>
 
                 <!-- Sljedeća igra -->
-                <div
+                <button type="button"
                   v-if="nextGame"
-                  class="card card-side bg-base-300 shadow cursor-pointer hover:shadow-md hover:bg-base-300/70 transition-all"
+                  class="card card-side bg-base-200 text-left cursor-pointer hover:ring-2 hover:ring-primary"
                   @click="navigateToSeriesGame(nextGame)"
                 >
-                  <figure class="w-28 shrink-0">
+                  <span class="w-16 sm:w-24 shrink-0 self-center ml-3 my-3">
                     <img
-                      :src="nextGame.background_image || 'https://placehold.co/160x120?text=No+Image'"
-                      :alt="nextGame.name"
-                      class="w-full h-full object-cover rounded-l-2xl"
+                      :src="nextGame.background_image || '/game-placeholder.svg'"
+                      alt=""
+                      class="w-full aspect-[2/3] object-contain rounded-lg"
                     />
-                  </figure>
-                  <div class="card-body p-3 justify-between">
-                    <div>
-                      <p class="text-xs opacity-50 font-semibold uppercase tracking-wide mb-1">{{ $t('gameDetails.next') }}</p>
-                      <h4 class="font-bold text-sm leading-snug">{{ nextGame.name }}</h4>
-                      <p class="text-xs opacity-50 mt-0.5">{{ nextGame.released ? new Date(nextGame.released).getFullYear() : '' }}</p>
-                    </div>
+                  </span>
+                  <span class="card-body min-w-0 p-3 justify-center wrap-anywhere">
+                    <span>
+                      <span class="block text-xs text-base-content/75 font-semibold uppercase tracking-wide mb-1">{{ $t('gameSeriesSection.nextGame') }}</span>
+                      <span class="block font-bold text-sm leading-snug">{{ nextGame.name }}</span>
+                      <span class="block text-xs text-base-content/75 mt-0.5">{{ nextGame.released ? new Date(nextGame.released).getFullYear() : '' }}</span>
+                    </span>
                     <span v-if="libraryGameIdMap[nextGame.id]" class="badge badge-sm badge-success self-start">{{ $t('gameDetails.inLibrary') }}</span>
                     <span v-else class="badge badge-sm badge-ghost self-start">API</span>
-                  </div>
-                </div>
+                  </span>
+                </button>
 
                 <div v-if="!previousGame && !nextGame" class="text-xs opacity-50 italic text-center py-2">
                   {{ $t('common.thisIsTheOnlyGame') }}
@@ -339,40 +287,26 @@
 
               <!-- Slike igre tab -->
               <div v-if="screenshots.length > 0" v-show="activeInfoTab === 'screens'" class="flex flex-col flex-1" role="tabpanel" :id="fieldId + '-panel-screens'" :aria-labelledby="fieldId + '-tab-screens'">
-                <div class="flex items-center justify-between mb-3 border-b border-base-300 pb-2">
-                  <span class="text-xs opacity-50">{{ (selectedScreenshotIndex ?? 0) + 1 }} / {{ screenshots.length }}</span>
+                <div class="mb-2">
+                  <span class="text-xs text-base-content/75">{{ (selectedScreenshotIndex ?? 0) + 1 }} / {{ screenshots.length }}</span>
                 </div>
                 <!-- Main carousel image -->
-                <div class="relative rounded-xl overflow-hidden bg-base-300 mx-auto w-full md:w-4/5 lg:w-3/4 max-w-2xl max-h-[350px] flex justify-center">
-                  <img
-                    :src="screenshots[selectedScreenshotIndex ?? 0]"
-                    :alt="`Screenshot ${(selectedScreenshotIndex ?? 0) + 1}`"
-                    class="w-full h-auto max-h-[350px] object-cover cursor-pointer hover:opacity-90 transition-opacity"
-                    @click="openScreenshotModal(selectedScreenshotIndex ?? 0)"
-                  />
+                <div class="relative mx-auto w-fit max-w-[min(100%,42rem)]">
+                  <button type="button" class="block max-w-full rounded-box overflow-hidden cursor-zoom-in focus-visible:-outline-offset-4" :aria-label="$t('publicLibrary.openScreenshot', [(selectedScreenshotIndex ?? 0) + 1])" @click="openScreenshotModal(selectedScreenshotIndex ?? 0)">
+                    <img :src="screenshots[selectedScreenshotIndex ?? 0]" :alt="`Screenshot ${(selectedScreenshotIndex ?? 0) + 1}`" class="block w-auto h-auto max-w-full max-h-[350px] object-contain hover:opacity-90 motion-safe:transition-opacity" />
+                  </button>
                   <button
                     v-if="screenshots.length > 1"
-                    @click="previousScreenshot"
+                    type="button" :aria-label="$t('screenshotViewer.previousScreenshot')" @click="previousScreenshot"
                     class="absolute left-2 top-1/2 -translate-y-1/2 btn btn-circle btn-sm bg-black/50 text-white border-none hover:bg-black/70"
                   >❮</button>
                   <button
                     v-if="screenshots.length > 1"
-                    @click="nextScreenshot"
+                    type="button" :aria-label="$t('screenshotViewer.nextScreenshot')" @click="nextScreenshot"
                     class="absolute right-2 top-1/2 -translate-y-1/2 btn btn-circle btn-sm bg-black/50 text-white border-none hover:bg-black/70"
                   >❯</button>
                 </div>
-                <!-- Thumbnail strip -->
-                <div v-if="screenshots.length > 1" class="flex gap-2 mt-4 overflow-x-auto pb-2 justify-center">
-                  <img
-                    v-for="(shot, i) in screenshots"
-                    :key="i"
-                    :src="shot"
-                    :alt="`Screenshot ${i + 1}`"
-                    class="w-14 h-10 sm:w-16 sm:h-12 object-cover rounded cursor-pointer shrink-0 transition-all hover:scale-105"
-                    :class="(selectedScreenshotIndex ?? 0) === i ? 'ring-2 ring-primary opacity-100' : 'opacity-50 hover:opacity-80'"
-                    @click="openScreenshotModal(i)"
-                  />
-                </div>
+                <ScreenshotThumbnails class="mt-3" :images="screenshots" :selected-index="selectedScreenshotIndex ?? 0" @select="openScreenshotModal" />
               </div>
               </div>
               </div>
@@ -553,9 +487,10 @@
 <script>
 import { shareLink } from '../services/shareLink.js';
 import { formatLocale, t } from '../i18n/index.js';
+import ScreenshotThumbnails from '../components/ScreenshotThumbnails.vue';
 import ScreenshotViewer from '../components/ScreenshotViewer.vue';
 import { useStatusPlaceholder } from '../composables/useStatusPlaceholder.js';
-import { handleTabKeys } from '../services/tabNavigation.js';
+import GameInfoTabs from '../components/GameInfoTabs.vue';
 import { useId } from 'vue';
 import { cardProgress } from '../services/cardProgress.js';
 import GameFormDialog from '../components/GameFormDialog.vue';
@@ -575,10 +510,13 @@ import { GAME_STATUS, GAME_STATUS_SELECT_CLASS, GAME_STATUS_BADGE_CLASS, GAME_ST
 import { useUserStore } from '../stores/user';
 import { listGroups, listGameGroups, addGameToGroup, removeGameFromGroup } from '../services/groupsApi';
 import AchievementIcon from '../components/AchievementIcon.vue';
+import CatalogDescription from '../components/CatalogDescription.vue';
+import CatalogPanel from '../components/CatalogPanel.vue';
 import PlatformIcon from '../components/PlatformIcon.vue';
+import GameFacts from '../components/GameFacts.vue';
 
 export default {
-  components: { AchievementIcon, GameFormDialog, PlayDates, ScreenshotViewer, AppModal, PlatformIcon },
+  components: { GameFacts, CatalogDescription, GameInfoTabs, CatalogPanel, AchievementIcon, GameFormDialog, PlayDates, ScreenshotThumbnails, ScreenshotViewer, AppModal, PlatformIcon },
   props: {
     editMode: {
       type: Boolean,
@@ -610,10 +548,11 @@ export default {
     const showGroupSelector = ref(false);
     const groupsLoading = ref(false);
     const toast = reactive({ show: false, message: '' });
-    const showFullDescription = ref(false);
-    const descriptionRef = ref(null);
-    const descriptionOverflows = ref(false);
     const activeInfoTab = ref('info');
+    const catalogId = computed(() => {
+      const id = String(game.value?.game_api_id || '').replace(/^0+/, '');
+      return /^[1-9]\d{0,9}$/.test(id) ? id : null;
+    });
     const showNotesModal = ref(false);
 
     const notesSentences = () => {
@@ -756,6 +695,7 @@ export default {
       saveAnnouncement.value = '';
       game.value = null;
       gameGroups.value = [];
+      activeInfoTab.value = 'info';
       selectedScreenshotIndex.value = null;
       showDeleteModal.value = false;
       showNotesModal.value = false;
@@ -779,7 +719,6 @@ export default {
         if (props.editMode && version === loadVersion) {
           editMode.value = true;
         }
-        checkDescriptionOverflow();
       } catch (fetchError) {
         if (version === loadVersion) error.value = fetchError.message || t('gameDetails.couldntLoadTheGame');
       } finally {
@@ -939,15 +878,18 @@ export default {
       }
     };
 
-    const screenshots = computed(() => {
+    const gallery = computed(() => {
       if (!game.value?.screenshot_urls) return [];
       try {
-        return JSON.parse(game.value.screenshot_urls);
+        const saved = game.value.screenshot_urls;
+        const images = Array.isArray(saved) ? saved : JSON.parse(saved);
+        return Array.isArray(images) ? images : [];
       } catch {
         return [];
       }
     });
 
+    const screenshots = computed(() => gallery.value.slice(1));
     const coverImage = computed(() => game.value?.image_url || game.value?.background_image || null);
 
     const seriesGames = computed(() => {
@@ -965,13 +907,13 @@ export default {
     // Dohvati koji su serijski naslovi već u korisnikovoj biblioteci
     const fetchSeriesLibraryStatus = async (games) => {
       if (!userStore.user || games.length === 0) return;
+      const ownerId = userStore.user.id;
       const apiIds = games.map(g => g.id.toString());
       try {
-        const { data } = await supabase
-          .from('games')
-          .select('id, game_api_id')
-          .eq('user_id', userStore.user.id)
-          .in('game_api_id', apiIds);
+        const library = getFreshGames(ownerId, { requireRealtime: false });
+        const data = library || (await supabase.from('games').select('id, game_api_id')
+          .eq('user_id', ownerId).in('game_api_id', apiIds)).data;
+        if (ownerId !== userStore.user?.id || games !== seriesGames.value) return;
         const map = {};
         if (data) {
           data.forEach(row => {
@@ -984,10 +926,13 @@ export default {
       }
     };
 
-    // Prati promjene u seriesGames i dohvati status
-    watch(seriesGames, (newGames) => {
-      if (newGames.length > 0) fetchSeriesLibraryStatus(newGames);
-    }, { immediate: true });
+    let loadedSeries;
+    watch([seriesGames, activeInfoTab], ([games, tab]) => {
+      if (tab !== 'series' || games === loadedSeries) return;
+      loadedSeries = games;
+      libraryGameIdMap.value = {};
+      fetchSeriesLibraryStatus(games);
+    });
 
     const navigateToSeriesGame = (seriesGame) => {
       const libraryId = libraryGameIdMap.value[seriesGame.id];
@@ -1059,12 +1004,6 @@ export default {
       }
     };
 
-    const PLATFORM_ORDER = [
-      'PC', 'PlayStation 5', 'PlayStation 4', 'Xbox Series X/S', 'Xbox One',
-      'Nintendo Switch', 'Nintendo Switch 2', 'Steam', 'iOS', 'Android',
-      'macOS', 'Linux', 'Other'
-    ];
-
     const platformList = computed(() => {
       let list = [];
       if (game.value?.platforms_list) {
@@ -1078,15 +1017,7 @@ export default {
       if (list.length === 0 && game.value?.platform) {
         list = [game.value.platform];
       }
-      return list
-        .map(p => p.trim())
-        .filter(Boolean)
-        .slice()
-        .sort((a, b) => {
-          const ia = PLATFORM_ORDER.indexOf(a) === -1 ? PLATFORM_ORDER.length : PLATFORM_ORDER.indexOf(a);
-          const ib = PLATFORM_ORDER.indexOf(b) === -1 ? PLATFORM_ORDER.length : PLATFORM_ORDER.indexOf(b);
-          return ia - ib;
-        });
+      return list;
     });
 
     const getGenres = () => {
@@ -1129,24 +1060,9 @@ export default {
       return d.toLocaleDateString(formatLocale.value);
     };
 
-    const checkDescriptionOverflow = () => {
-      nextTick(() => {
-        const el = descriptionRef.value;
-        if (el && !showFullDescription.value) {
-          descriptionOverflows.value = el.scrollHeight > el.clientHeight + 1;
-        }
-      });
-    };
-
-    const toggleDescription = () => {
-      showFullDescription.value = !showFullDescription.value;
-      if (!showFullDescription.value) checkDescriptionOverflow();
-    };
-    
     // Watch for route parameter changes (when user navigates to different game)
     watch(() => route.params.id, (newId, oldId) => {
       if (newId && newId !== oldId) {
-        showFullDescription.value = false;
         fetchGame();
       }
     });
@@ -1158,7 +1074,7 @@ export default {
     });
     onBeforeUnmount(() => { loadVersion++; });
     
-    return { fetchGame, handleTabKeys,  fieldId, changeGameStatus,
+    return { fetchGame,  fieldId, changeGameStatus,
       mutationError, saveAnnouncement, changePlatform,
       PROGRESS_MODES,
       statusPlaceholder, GAME_STATUS, GAME_STATUS_SELECT_CLASS,
@@ -1176,7 +1092,7 @@ export default {
       showDeleteModal,
       platforms,
       editForm, statusBadge, ratingGroup, hoursInput, hoursValid, progressInput, totalInput, focusNumber, editPercent, progressLabelKey,
-      screenshots,
+      gallery, screenshots,
       coverImage,
       seriesGames,
       libraryGameIdMap,
@@ -1211,10 +1127,7 @@ export default {
       toggleGroupId,
       shareGame,
       toast,
-      showFullDescription,
-      descriptionOverflows,
-      toggleDescription,
-      activeInfoTab,
+      activeInfoTab, catalogId,
       showNotesModal,
       notesExcerpt,
       notesHasMore

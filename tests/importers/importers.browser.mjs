@@ -55,12 +55,12 @@ async function fixturePage(provider, viewport) {
     if (url.hostname === '127.0.0.1') {
       if (url.pathname === '/.netlify/functions/app-api') {
         const payload = request.postDataJSON();
-        const title = payload.params?.title || (payload.path.endsWith('-existing') ? provider.existingName : provider.newName);
+        const title = payload.params?.title || (payload.path.includes('/' + catalogGame(provider, provider.existingName).id) ? provider.existingName : provider.newName);
         const details = catalogGame(provider, title);
         if (state.catalogCanonicalName && title === provider.newName) details.name = state.catalogCanonicalName;
         if (state.metadataMissing) return route.fulfill({ json: payload.path === '/games/match' ? null : { results: [] } });
         if (payload.path === '/games/match') return route.fulfill({ json: details });
-        if (payload.path.endsWith('/screenshots')) return route.fulfill({ json: { results: [{ image: 'https://images.importers.test/catalog-screen.jpg' }] } });
+        if (payload.path.endsWith('/overview')) return route.fulfill({ json: { game: { ...details, background_image_additional: 'https://images.importers.test/hero.jpg' }, screenshots: { results: [{ image: 'https://images.importers.test/catalog-screen.jpg' }] } } });
         if (payload.path.endsWith('/game-series')) return route.fulfill({ json: { results: [{ id: 'series-game', name: 'Nastavak' }] } });
         return route.fulfill({ json: details });
       }
@@ -230,12 +230,12 @@ try {
         await expect(page.getByRole('button', { name: 'Uvezi nove (0)', exact: true })).toBeVisible();
         assert.equal(state.rows.length, 3);
         const row = state.rows.find(row => row.title === provider.newName && row.id !== 'other-platform');
-        assert.equal(row.game_api_id, 'catalog-' + provider.id);
+        assert.equal(row.game_api_id, String(catalogGame(provider).id));
         assert.equal(row.image_url, sourcePoster(provider));
         assert.equal(row.background_image, catalogGame(provider).background_image);
         assert.equal(row.description, catalogGame(provider).description_raw);
         assert.equal(row.genre, 'Puzzle'); assert.equal(row.publisher, 'Izdavač');
-        assert.deepEqual(JSON.parse(row.screenshot_urls), ['https://images.importers.test/catalog-screen.jpg']);
+        assert.deepEqual(JSON.parse(row.screenshot_urls), ['https://images.importers.test/hero.jpg', 'https://images.importers.test/catalog-screen.jpg']);
         assert.equal(JSON.parse(row.series_games)[0].name, 'Nastavak');
         assert.equal(row.status, 'playing'); assert.equal(row.rating, 4); assert.equal(row.notes, 'Nova bilješka');
         assert.equal(state.writes.filter(write => write.table === 'game_groups').length, 1);
@@ -340,7 +340,7 @@ try {
           assert.equal(state.rows.length, 3);
           const added = state.rows.find(row => row.id !== 'other-platform' && row.title === provider.newName);
           assert.ok(added);
-          assert.equal(added.game_api_id, 'catalog-' + provider.id);
+          assert.equal(added.game_api_id, String(catalogGame(provider).id));
           assert.equal(state.rows[0].title, 'Genshin Impact');
         }
         await page.reload();

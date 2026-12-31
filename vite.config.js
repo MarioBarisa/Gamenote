@@ -165,10 +165,19 @@ function accountDevServer(name, env) {
 
 function appApiDevServer(env) {
   const require = createRequire(import.meta.url);
-  const { appApi } = require('./netlify/functions/lib/_appApi.js');
+  const apiPath = require.resolve('./netlify/functions/lib/_appApi.js');
+  const loadApi = () => {
+    delete require.cache[apiPath];
+    return require(apiPath).appApi;
+  };
+  let appApi = loadApi();
   return {
     name: 'app-api-dev-server',
     configureServer(server) {
+      server.watcher.add(apiPath);
+      server.watcher.on('change', file => {
+        if (file === apiPath) appApi = loadApi();
+      });
       server.middlewares.use('/.netlify/functions/app-api', async (req, res) => {
         res.setHeader('content-type', 'application/json; charset=utf-8');
         res.setHeader('cache-control', 'no-store');
@@ -183,6 +192,7 @@ function appApiDevServer(env) {
         try { payload = JSON.parse(body || '{}'); }
         catch { return respond(400, { error: 'Neispravan zahtjev.' }); }
         const result = await appApi(payload, req.headers.authorization, { env, ip: req.socket.remoteAddress });
+        if (result.retryAfter) res.setHeader('Retry-After', String(result.retryAfter));
         respond(result.status, result.data);
       });
     },

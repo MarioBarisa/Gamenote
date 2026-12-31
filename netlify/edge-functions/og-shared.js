@@ -9,7 +9,7 @@ export default async (request, context) => {
 
   
   const apiId = url.searchParams.get('id')
-  if (!apiId || !/^[\w-]{1,80}$/.test(apiId)) return context.next()
+  if (!apiId || !/^\d{1,80}$/.test(apiId) || !Number.isSafeInteger(Number(apiId)) || Number(apiId) <= 0) return context.next()
   
   // Stari naziv ključa ostaje podržan.
   const RAWG_KEY = Deno.env.get('GAMES_API_KEY') || Deno.env.get('VITE_RAWG_API_KEY')
@@ -17,15 +17,19 @@ export default async (request, context) => {
   let gameImage = 'https://gamenote.eu/social-preview.png'
   let gameDesc = 'Pogledaj ovu igru na Gamenote!'
   
-  if (isCrawler) {
+  if (isCrawler && RAWG_KEY) {
     try {
-      const res = await fetch(`https://api.gamenote.eu/api/games/${encodeURIComponent(apiId)}?key=${encodeURIComponent(RAWG_KEY || '')}`, { signal: AbortSignal.timeout(5000) })
-      if (!res.ok) throw new Error();
-      const data = await res.json()
-      if (data.name) gameName = data.name
-      if (data.background_image) gameImage = data.background_image
-      if (data.description_raw) gameDesc = data.description_raw.slice(0, 150) + '...'
-    } catch (e) {}
+      const res = await fetch(`https://api.gamenote.eu/api/games/${apiId}`, {
+        headers: { Authorization: `Bearer ${RAWG_KEY}`, 'X-Gamenote-Client': 'web' },
+        signal: AbortSignal.timeout(5000), redirect: 'error',
+      })
+      if (res.ok && res.headers.get('X-Gamenote-Fallback') !== '1') {
+        const data = await res.json()
+        if (data.name) gameName = data.name
+        if (data.background_image) gameImage = data.background_image
+        if (data.description_raw) gameDesc = data.description_raw.slice(0, 150) + '...'
+      }
+    } catch { /* Zadrži zadani pregled poveznice. */ }
   }
   
   const response = await context.next()

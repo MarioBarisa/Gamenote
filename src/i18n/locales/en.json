@@ -1,4 +1,23 @@
 {
+  "catalog": {
+    "openInTab": "Open in new tab",
+    "additional": "Additional information",
+    "similar": "Similar games",
+    "loading": "Loading…",
+    "noSimilar": "No similar games found.",
+    "noDuration": "No playtime estimates are available for this game yet.",
+    "duration": "Time to beat",
+    "story": "Main story",
+    "extras": "Main + extras",
+    "complete": "100% completion",
+    "modes": "Game modes",
+    "perspectives": "Perspective",
+    "themes": "Themes",
+    "type": "Game type",
+    "developers": "Developer",
+    "engines": "Engine",
+    "noEngine": "No information available"
+  },
   "admin": {
     "title": "Administration",
     "description": "Gamenote system, accounts and access overview.",

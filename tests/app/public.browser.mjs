@@ -20,7 +20,7 @@ assert.equal(pageMetadata('/privacy/').robots, 'index, follow');
 for (const path of ['/profile', '/library', '/login', '/register', '/reset-password']) assert.equal(pageMetadata(path).robots, 'noindex, follow');
 for (const [path, title] of Object.entries({ '/': 'Gamenote', '/library': 'Moje igre', '/groups': 'Grupe', '/stats': 'Gamenote Statistika', '/theme-settings': 'Postavke UI-ja', '/importers': 'Importer', '/add-game': 'Pretraži igre', '/login': 'Prijavi se', '/register': 'Registriraj se', '/reset-password': 'Resetiranje lozinke' })) assert.equal(pageMetadata(path).title, title);
 const originalFetch = globalThis.fetch;
-globalThis.Deno = { env: { get: () => '' } };
+globalThis.Deno = { env: { get: () => 'fixture' } };
 let requests = 0;
 globalThis.fetch = async () => { requests++; return Response.json({ name: 'Test <game>', description_raw: 'Opis', background_image: 'https://image.test/game.jpg' }); };
 for (const agent of ['Mozilla/5.0', 'Twitterbot']) {
@@ -83,7 +83,7 @@ try {
       const url = new URL(route.request().url());
       if (url.origin === origin && url.pathname === '/.netlify/functions/app-api') {
         const payload = route.request().postDataJSON();
-        if (payload.path === '/games/134588') return route.fulfill({ json: { id: 134588, name: 'Katalog 134588', description_raw: 'Opis iz kataloga', genres: [], platforms: [], metacritic: 90, esrb_rating: { name: 'Teen' } } });
+        if (payload.path === '/games/134588/overview') return route.fulfill({ json: { game: { id: 134588, name: 'Katalog 134588', description_raw: 'Opis iz kataloga', genres: [], platforms: [], metacritic: 90, esrb_rating: { name: 'Teen' } }, screenshots: { results: [] } } });
         return route.fulfill({ json: { results: [] } });
       }
       if (url.origin === origin) return route.continue();
@@ -163,7 +163,10 @@ try {
         await page.locator('.preview-details').scrollIntoViewIfNeeded();
         await expect(page.locator('.preview-details .api-game-details')).toContainText('Katalog 134588');
         await expect(page).toHaveTitle('Gamenote');
-        assert.deepEqual(await page.locator('.preview-details span.tooltip[title]').evaluateAll(elements => elements.map(el => el.title)), ['PlayStation 5', 'PC', 'Xbox Series X/S']);
+        const platforms = page.locator('.preview-details .game-facts button:has(.platform-icon)');
+        assert.deepEqual(await platforms.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))), ['PC', 'PlayStation 5', 'Xbox Series X/S']);
+        await platforms.first().hover();
+        await expect(platforms.first().locator('span[aria-hidden]')).toHaveText('PC');
         await expect(page.locator('.preview-details')).not.toContainText('Dodaj u Gamenote');
         await expect(page.locator('.preview-details').getByRole('button', { name: 'Podijeli', exact: true })).toHaveCount(0);
       }

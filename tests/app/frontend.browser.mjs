@@ -16,11 +16,20 @@ export async function checkFrontend(browser, origin, artifacts) {
   }));
   const poster = 'https://images.frontend.test/poster.svg';
   const screenshots = Array.from({ length: 20 }, (_, index) => `https://images.frontend.test/${index + 1}.svg`);
-  for (const row of rows) { row.image_url = poster; row.screenshot_urls = JSON.stringify(screenshots); }
+  const hero = 'https://images.frontend.test/hero.svg';
+  for (const row of rows) { row.image_url = poster; row.screenshot_urls = JSON.stringify([hero, ...screenshots]); }
   rows[3].progress_value = 40;
   rows[4].rating = 5;
   rows[5].progress_value = 40; rows[5].rating = 5;
-  const catalog = { id: 42, name: 'Katalog igra', background_image: poster, released: '2025-01-01', platforms: [{ platform: { name: 'PC' } }], genres: [] };
+  const catalog = { id: 42, name: 'Katalog igra', website: 'https://example.test/', description_raw: 'Dulji opis igre. '.repeat(100), background_image: poster, released: '2025-01-01', platforms: [{ platform: { name: 'PC (Microsoft Windows)' } }], genres: [{ name: 'Adventure' }] };
+  rows[0].game_api_id = '41';
+  rows[0].platforms_list = JSON.stringify(['Xbox One', 'PC', 'Other', 'Other', 'Other', 'PlayStation 5', 'Xbox Series X/S']);
+  rows[0].description = catalog.description_raw;
+  rows[0].release_date = catalog.released;
+  rows[0].series_games = JSON.stringify([{ id: 45, name: 'Druga igra', released: '2021-01-01', background_image: poster }]);
+  const display = { profile: { engines: [{ name: 'Engine fixture' }], modes: [{ name: 'Single player' }] }, time_to_beat: { main_seconds: 9000, main_extra_seconds: 145080, completionist_seconds: 279000, submissions: 17 }, unavailable: [] };
+  const catalogCalls = [];
+  const inserts = [];
   let gameReads = 0;
   let statsRequest;
   let iconRequests = 0;
@@ -30,6 +39,7 @@ export async function checkFrontend(browser, origin, artifacts) {
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.hostname.includes('iconify')) iconRequests++;
+    if (url.hostname === 'www.esrb.org') return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="72"/>' });
     if (url.hostname === 'images.frontend.test') return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="${url.pathname === '/2.svg' ? 800 : url.pathname === '/3.svg' ? 1600 : 1200}" height="${url.pathname === '/2.svg' ? 1200 : 800}"><rect width="100%" height="100%" fill="#0f766e"/></svg>` });
     if (url.origin === new URL(origin).origin) {
       if (url.pathname.includes('/deps/') && url.pathname.includes('hover-tilt')) {
@@ -38,8 +48,20 @@ export async function checkFrontend(browser, origin, artifacts) {
       if (url.pathname === '/.netlify/functions/app-api') {
         const input = route.request().postDataJSON();
         if (input.path === '/games') return route.fulfill({ json: { results: [catalog], count: 1 } });
-        if (input.path === '/games/42') return route.fulfill({ json: catalog });
-        if (input.path === '/games/42/screenshots') return route.fulfill({ json: { results: screenshots.map(image => ({ image })) } });
+        if (input.path?.startsWith('/games/4')) catalogCalls.push(input);
+        if (input.path === '/games/metadata') {
+          catalogCalls.push(input);
+          return route.fulfill({ json: { count: 1, missing: [], results: [{ id: 43, game: { id: 43, background_image_additional: hero }, screenshots: { results: [] } }] } });
+        }
+        if (input.path === '/games/43') return route.fulfill({ json: { ...catalog, id: 43, name: 'Slična igra', metacritic: 91, esrb_rating: { name: 'Mature' },
+          platforms: ['PC', 'PlayStation 5', 'PlayStation 4', 'Xbox One', 'Nintendo Switch 2', 'Nintendo Switch', 'iOS', 'Android'].map(name => ({ platform: { name } })),
+          display: { ...display, time_to_beat: null } } });
+        if (input.path === '/games/41') return route.fulfill({ json: { ...catalog, id: 41, display } });
+        if (input.path === '/games/42') return route.fulfill({ json: { ...catalog, display } });
+        if (['/games/41/similar', '/games/42/similar'].includes(input.path)) return route.fulfill({ json: { results: [{ id: 43, name: 'Slična igra' }, { id: 44, name: 'Druga preporuka', background_image_additional: hero }] } });
+        if (input.path === '/games/42/game-series') return route.fulfill({ json: { results: [{ id: 45, name: 'Druga igra', background_image: poster, released: '2021-01-01' }] } });
+        if (input.path === '/games/44/overview') return route.fulfill({ json: { game: { ...catalog, id: 44, name: 'Druga preporuka' }, display: { profile: { engines: [] } }, screenshots: { results: [] } } });
+        if (input.path === '/games/42/overview') return route.fulfill({ json: { display, game: { ...catalog, background_image_additional: hero }, screenshots: { results: [...screenshots, hero].map(image => ({ image })) } } });
         return route.fulfill({ json: { results: [], count: 0 } });
       }
       if (url.pathname.startsWith('/.netlify/')) return route.fulfill({ status: 503, json: {} });
@@ -49,7 +71,10 @@ export async function checkFrontend(browser, origin, artifacts) {
       const games = url.pathname.endsWith('/games');
       if (games) gameReads++;
       if (games && statsRequest) await statsRequest.promise;
-      if (games && route.request().method() === 'POST') return route.fulfill({ status: 400, json: { message: 'Testna greška spremanja' } });
+      if (games && route.request().method() === 'POST') {
+        inserts.push(route.request().postDataJSON()[0]);
+        return route.fulfill({ status: 400, json: { message: 'Testna greška spremanja' } });
+      }
       if (url.pathname.endsWith('/groups') && url.searchParams.get('id') === 'eq.frontend-group') return route.fulfill({ json: { id: 'frontend-group', name: 'Testna grupa', type: 'collection' } });
       if (url.pathname.endsWith('/game_groups') && url.searchParams.get('group_id') === 'eq.frontend-group') return route.fulfill({ json: [{ id: 'frontend-link', games: rows[0] }] });
       const id = url.searchParams.get('id')?.replace('eq.', '');
@@ -275,6 +300,14 @@ export async function checkFrontend(browser, origin, artifacts) {
       await expect(dialog.locator(':scope > .modal-box')).toHaveCSS('opacity', '1');
       for (const width of [320, 640, 1024, 1440]) {
         await page.setViewportSize({ width, height: 1000 });
+        const box = await dialog.locator(':scope > .modal-box').boundingBox();
+        const gap = width < 640 ? 16 : 24;
+        assert.ok(box.y >= gap && box.y + box.height <= 1000 - gap, name);
+        if (width === 320 && name !== 'edit') {
+          await expect(dialog.locator('h3').first()).toBeInViewport({ ratio: 1 });
+          const actions = dialog.locator('.modal-action button');
+          assert.equal(await actions.evaluateAll(buttons => new Set(buttons.map(b => b.getBoundingClientRect().top)).size), 2);
+        }
         const group = dialog.getByRole('radiogroup', { name: 'Ocjena (1-5)', exact: true });
         const layout = await group.evaluate(element => {
           const label = document.getElementById(element.getAttribute('aria-labelledby')).getBoundingClientRect();
@@ -504,6 +537,33 @@ export async function checkFrontend(browser, origin, artifacts) {
         await expect(dialog).toHaveCount(0);
       }
     }
+    async function checkMobileThumbnails() {
+      await page.setViewportSize({ width: 320, height: 640 });
+      const gallery = page.getByRole('tabpanel');
+      await expect(gallery.getByRole('button', { name: 'Prethodni screenshot', exact: true })).toBeVisible();
+      await expect(gallery.getByRole('button', { name: 'Sljedeći screenshot', exact: true })).toBeVisible();
+      const image = gallery.getByRole('button', { name: 'Otvori screenshot 1', exact: true }).locator('img');
+      await expect(image).toHaveCSS('object-fit', 'contain');
+      for (const width of [1440, 320]) {
+        await page.setViewportSize({ width, height: 760 });
+        await expect.poll(() => image.evaluate(img => {
+          const frame = img.parentElement.parentElement.getBoundingClientRect();
+          return img.naturalHeight > 0 && Math.abs(frame.width - frame.height * img.naturalWidth / img.naturalHeight) < 1;
+        })).toBe(true);
+      }
+      const strip = page.locator('[role="tabpanel"]:visible .screenshot-thumbnails');
+      await expect(strip.getByRole('button').first()).toHaveAttribute('aria-current', 'true');
+      assert.ok(await strip.evaluate(el => {
+        const first = el.firstElementChild.getBoundingClientRect();
+        const track = el.getBoundingClientRect();
+        return first.left >= track.left + 2 && first.right <= track.right && track.right <= innerWidth;
+      }));
+      await strip.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await strip.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+      await expect.poll(() => strip.evaluate(el => el.lastElementChild.getBoundingClientRect().right <= el.getBoundingClientRect().right - 2)).toBe(true);
+      await strip.evaluate(el => { el.scrollLeft = 0; });
+      await page.setViewportSize({ width: 1440, height: 1000 });
+    }
     async function checkIndependentPanels(root) {
       await page.setViewportSize({ width: 1440, height: 1000 });
       const left = root.locator('[class*="lg:col-span-2"]').first();
@@ -524,15 +584,200 @@ export async function checkFrontend(browser, origin, artifacts) {
     }
     await navigate('/game/frontend-0');
     await checkIndependentPanels(page.locator('.game-details'));
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const userPanel = page.locator('.game-details [class~="lg:col-span-2"]').first();
+    const statusButton = userPanel.getByRole('button', { name: 'Playing', exact: true });
+    for (const width of [320, 390, 1024]) {
+      await page.setViewportSize({ width, height: 768 });
+      await expect(statusButton).toHaveCSS('font-size', width < 1024 ? '14px' : '16px');
+      assert.ok((await statusButton.boundingBox()).height >= 32);
+      assert.ok(await statusButton.evaluate(button => {
+        const row = button.parentElement.getBoundingClientRect();
+        const label = button.previousElementSibling.getBoundingClientRect();
+        return Math.abs(label.left - row.left - (row.right - button.getBoundingClientRect().right)) < 1;
+      }));
+    }
+    await expect(userPanel.locator('.stat-value').first()).toHaveCSS('font-size', '18px');
+    assert.ok(await userPanel.locator('.stat').evaluateAll(tiles => tiles.every(tile => tile.scrollWidth <= tile.clientWidth + 1)));
+    const gameTabs = page.locator('.game-details [role="tablist"]');
+    await expect(gameTabs.locator('[role="tab"] span:visible')).toHaveCount(5);
+    assert.ok(await gameTabs.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const tab = name => page.getByRole('tab', { name, exact: true });
+    const calls = suffix => catalogCalls.filter(input => input.path === '/games/41' + suffix || input.path === '/games/42' + suffix);
+    async function checkCatalog(root, count) {
+      await expect(root.locator('.hero > img')).toHaveAttribute('src', hero);
+      await expect(root.locator('.hero > img')).toHaveCSS('object-position', '50% 20%');
+      const height = (await root.locator('.hero').boundingBox()).height;
+      assert.ok(height > 480 && height < 500);
+      const cover = root.locator('.hero-content img');
+      await expect(cover).toHaveCSS('width', '192px');
+      await expect(cover).toHaveCSS('object-fit', 'cover');
+      await expect(root.getByRole('tab').nth(1)).toHaveAccessibleName('Slike igre');
+      await expect(root.locator('[id$="-panel-screens"] img').first()).toHaveAttribute('src', screenshots[0]);
+      await expect(root.getByText('Engine fixture')).toBeVisible();
+      await expect(root.getByText('Engine', { exact: true }).locator('svg[aria-hidden="true"]')).toBeVisible();
+      const site = root.locator('a[href="https://example.test/"]:visible').last();
+      await expect(site).toBeVisible();
+      assert.ok(await site.evaluate(el => {
+        const gap = el.lastElementChild.getBoundingClientRect().left - el.querySelector('span').getBoundingClientRect().right;
+        return gap >= 0 && gap <= 9;
+      }));
+      assert.ok(await site.evaluate(el => {
+        const panel = el.parentElement;
+        const styles = getComputedStyle(panel);
+        const width = panel.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight);
+        return Math.abs(el.clientWidth - width) <= 1;
+      }));
+      assert.ok(await site.evaluate(el => Math.abs(el.parentElement.getBoundingClientRect().right - el.getBoundingClientRect().right) < 2));
+      await expect(root.getByText('2,5 h')).toBeVisible();
+      await expect(root.getByText(/Broj prijava na IGDB/)).toHaveCount(0);
+      await page.setViewportSize({ width: 320, height: 760 });
+      await expect(cover).toBeHidden();
+      const engine = root.getByText('Engine', { exact: true });
+      const modes = root.getByText('Načini igranja', { exact: true });
+      assert.equal((await engine.boundingBox()).y, (await modes.boundingBox()).y);
+      assert.ok(await site.evaluate(el => Math.abs(el.clientWidth - el.parentElement.clientWidth) <= 1));
+      const durations = root.locator('section dl dd.tabular-nums:visible');
+      await expect(durations).toHaveCount(3);
+      await expect(root.locator('section dl dd:visible')).toHaveCount(3);
+      await expect(root.getByText('Sve (100 %)', { exact: true })).toBeVisible();
+      assert.equal(await durations.evaluateAll(items => new Set(items.map(item => item.getBoundingClientRect().top)).size), 1);
+      assert.equal(calls('/similar').length, count - 1);
+      for (let i = 0; i < 2; i++) {
+        await tab('Slične igre').click();
+        const recommendation = root.getByRole('button', { name: 'Slična igra' });
+        await expect(recommendation.locator('img').first()).toHaveAttribute('src', hero);
+        if (!i) {
+          assert.ok((await recommendation.locator('img').last().boundingBox()).width >= 64);
+          const second = root.getByRole('button', { name: 'Druga preporuka' });
+          assert.equal((await second.boundingBox()).y, (await recommendation.boundingBox()).y);
+          const url = page.url();
+          await recommendation.click();
+          const preview = page.getByRole('dialog', { name: 'Slična igra' });
+          await expect(preview.getByText('Engine fixture')).toBeVisible();
+          await expect(preview.getByText('Još nema procjene trajanja za ovu igru.')).toBeVisible();
+          await expect(preview.locator('.hero > img')).toHaveAttribute('src', hero);
+          await expect(preview.locator('.hero-content img')).toBeVisible();
+          const corner = await preview.locator('.api-game-details .card').first().evaluate(el => getComputedStyle(el).borderTopRightRadius);
+          for (const selector of ['[role="tabpanel"]:visible', '.game-facts dd:has(button)', '.game-facts button']) {
+            const item = preview.locator(selector).first();
+            await expect(selector.startsWith('[role') ? item.locator('..') : item).toHaveCSS('border-top-right-radius', corner);
+          }
+          await expect(preview.getByRole('progressbar', { name: 'Metacritic' }).locator('xpath=../..')).toHaveCSS('border-top-right-radius', corner);
+          const score = await preview.getByRole('progressbar', { name: 'Metacritic' }).boundingBox();
+          const rating = await preview.getByRole('img', { name: 'Mature 17+' }).boundingBox();
+          assert.ok(score.x + score.width < rating.x && Math.abs(score.y - rating.y) < 5);
+          const open = preview.getByRole('link', { name: 'Otvori u novoj kartici' });
+          await expect(open).toHaveAttribute('target', '_blank');
+          await expect(open).toHaveAttribute('href', count === 3 ? '/shared?id=43' : '/api-games/43');
+          await expect(preview.locator('.game-facts dd:has(button)').last()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+          const platforms = preview.locator('.game-facts dd').first().getByRole('button');
+          await expect(platforms).toHaveCount(8);
+          assert.equal(await platforms.evaluateAll(items => new Set(items.map(item => item.offsetTop)).size), 1);
+          const box = preview.locator(':scope > .modal-box');
+          assert.ok(await box.evaluate(el => el.scrollWidth <= el.clientWidth));
+          await page.setViewportSize({ width: 1440, height: 900 });
+          await expect(preview.locator('header h2')).toBeHidden();
+          await expect(open).toHaveAttribute('href', count === 3 ? '/shared?id=43' : '/api-games/43');
+          assert.ok((await preview.locator('.hero').boundingBox()).height >= 240);
+          if (count !== 3) {
+            const add = preview.getByRole('button', { name: 'Dodaj u Gamenote', exact: true });
+            assert.equal((await add.boundingBox()).y, (await open.boundingBox()).y);
+          }
+          await expect.poll(() => box.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+          await page.setViewportSize({ width: 320, height: 760 });
+          assert.equal(page.url(), url);
+          await preview.getByRole('button', { name: 'Zatvori igru' }).click();
+          await expect(preview).toBeHidden();
+          await expect(recommendation).toBeFocused();
+          await expect(tab('Slične igre')).toHaveAttribute('aria-selected', 'true');
+        }
+        await tab('Informacije').click();
+      }
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      assert.equal(calls('/similar').length, count);
+      assert.equal(catalogCalls.filter(input => input.path === '/games/metadata' && input.params.ids === '43').length, count);
+    }
+    const facts = page.locator('.game-details .game-facts');
+    await expect(facts.locator('.platform-icon')).toHaveCount(4);
+    await expect(facts.locator('.platform-icon').first()).toHaveAttribute('aria-label', 'PC');
+    await expect(page.locator('.game-details .platform-icon[aria-label="Other"]')).toHaveCount(1);
+    const capsule = facts.locator('dd').first();
+    await expect(capsule.locator('button')).toHaveCount(4);
+    for (const icons of await facts.locator('dd:has(button)').all()) {
+      await expect(icons).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    }
+    await expect(capsule.locator('button').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    const xbox = facts.getByRole('button', { name: /Xbox One.*Xbox Series/ });
+    await xbox.hover();
+    await expect(xbox.locator('span[aria-hidden]')).toContainText('Xbox Series X/S');
+    await xbox.focus();
+    await page.keyboard.press('Escape');
+    await expect(xbox.locator('span[aria-hidden]')).toHaveCount(0);
+    const userInfo = page.locator('.game-details [id$="-panel-info"]');
+    await expect(userInfo.locator('p[id$="-description"]')).toHaveCSS('-webkit-line-clamp', '4');
+    await userInfo.getByRole('button', { name: 'Prikaži više' }).click();
+    await expect(userInfo.getByRole('button', { name: 'Prikaži manje' })).toHaveAttribute('aria-expanded', 'true');
+    await tab('Slike igre').click();
+    await tab('Serija igara').click();
+    await expect(page.getByRole('button', { name: /Druga igra/ }).locator('img')).toHaveCSS('object-fit', 'contain');
+    await tab('Informacije').click();
+    assert.deepEqual(catalogCalls, []);
+    assert.equal(calls('').length, 0);
+    await tab('Dodatne informacije').click();
+    await checkCatalog(page.locator('.game-details'), 1);
+    await tab('Dodatne informacije').click();
+    await expect(page.getByText('Engine fixture')).toBeVisible();
+    assert.deepEqual(calls('').map(input => input.params.include), ['profile,time-to-beat']);
+    await tab('Informacije').click();
     await page.getByRole('button', { name: 'Uredi', exact: true }).click();
     await checkRating(page.getByRole('dialog', { name: 'Uredi igru', exact: true }), 'edit');
     await page.getByRole('tab', { name: 'Slike igre', exact: true }).click();
+    await checkMobileThumbnails();
     await checkScreenshot(() => page.locator('.game-details [role="tabpanel"]').filter({ visible: true }).getByRole('img', { name: 'Screenshot 1', exact: true }).first().click());
     await navigate('/api-games/42');
     await checkIndependentPanels(page.locator('.api-game-details'));
+    await checkCatalog(page.locator('.api-game-details'), 2);
+    const details = page.locator('.api-game-details');
+    await expect(details.getByText('Informacije', { exact: true })).toHaveCount(1);
+    assert.ok((await details.locator('.hero').boundingBox()).height > 400);
+    await expect(details.getByRole('tabpanel').getByText('Procijenjeno trajanje')).toBeVisible();
+    await expect(details.locator('.hero')).not.toContainText(/Adventure|2025/);
+    await expect(details.getByRole('tabpanel')).toContainText('Adventure');
+    const genre = details.getByRole('button', { name: 'Adventure', exact: true });
+    await expect(genre.locator('svg')).toBeVisible();
+    await genre.hover();
+    await expect(genre.locator('span[aria-hidden]')).toHaveText('Adventure');
+    await page.mouse.move(0, 0);
+    await expect(genre.locator('span[aria-hidden]')).toHaveCount(0);
+    await tab('Serija igara').click();
+    const seriesPanel = details.getByRole('tabpanel');
+    await expect(seriesPanel.locator('img')).toHaveCSS('object-fit', 'contain');
+    await expect(seriesPanel.getByRole('link')).toHaveAttribute('href', '/api-games/45');
+    await tab('Slične igre').click();
+    assert.ok((await details.getByRole('button', { name: 'Slična igra' }).locator('img').last().boundingBox()).width >= 60);
+    await details.getByRole('button', { name: 'Druga preporuka' }).click();
+    const noEngine = page.getByRole('dialog', { name: 'Druga preporuka' });
+    await expect(noEngine.locator('dt').filter({ hasText: 'Engine' })).toBeVisible();
+    await expect(noEngine.getByText('Nema podataka', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(noEngine).toBeHidden();
+    await tab('Informacije').click();
+    const description = details.locator('p[id$="-description"]');
+    await expect(description).toHaveCSS('-webkit-line-clamp', '4');
+    await details.getByRole('button', { name: 'Prikaži više' }).click();
+    assert.ok(await description.evaluate(p => p.scrollHeight <= p.clientHeight + 1));
+    await details.getByRole('button', { name: 'Prikaži manje' }).click();
+    await expect(description).toHaveCSS('-webkit-line-clamp', '4');
+    await page.setViewportSize({ width: 320, height: 640 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    assert.equal(calls('/overview').at(-1).params.include, 'profile,time-to-beat');
     await page.getByRole('button', { name: 'Dodaj u Gamenote', exact: true }).click();
     await checkRating(page.getByRole('dialog', { name: 'Dodaj u Gamenote', exact: true }), 'catalog');
     await page.getByRole('tab', { name: 'Slike igre', exact: true }).click();
+    await checkMobileThumbnails();
     await checkScreenshot(() => page.locator('.api-game-details [role="tabpanel"]').filter({ visible: true }).getByRole('img', { name: 'Screenshot 1', exact: true }).first().click());
     await navigate('/add-game');
     await page.getByRole('textbox', { name: 'Unesite naziv igre...', exact: true }).fill('Katalog');
@@ -553,6 +798,8 @@ export async function checkFrontend(browser, origin, artifacts) {
       await dialog.getByLabel('Status', { exact: true }).selectOption('paused');
       await dialog.getByRole('button', { name: 'Dodaj u Gamenote', exact: true }).click();
       await expect(dialog.getByRole('alert')).toHaveText('Testna greška spremanja');
+      assert.deepEqual(JSON.parse(inserts.at(-1).screenshot_urls), [hero, ...screenshots]);
+      assert.equal('display' in inserts.at(-1), false);
       await expect(dialog).toBeVisible();
       await expect(page.getByRole('alert')).toHaveCount(1);
       await page.keyboard.press('Escape');
@@ -674,7 +921,13 @@ export async function checkFrontend(browser, origin, artifacts) {
     await page.evaluate(() => { window.auditSession = null; window.auditStore.clearUser(); });
     await navigate('/shared?id=42');
     await checkIndependentPanels(page.locator('.shared-game-view'));
+    await tab('Dodatne informacije').click();
+    await checkCatalog(page.locator('.shared-game-view'), 3);
+    await tab('Serija igara').click();
+    await expect(page.getByRole('tabpanel').getByRole('link')).toHaveAttribute('href', '/shared?id=45');
+    await expect(page.getByRole('tabpanel').locator('img')).toHaveCSS('object-fit', 'contain');
     await page.getByRole('tab', { name: 'Slike igre', exact: true }).click();
+    await checkMobileThumbnails();
     await checkScreenshot(() => page.locator('.shared-game-view [role="tabpanel"]').filter({ visible: true }).getByRole('img', { name: 'Screenshot 1', exact: true }).first().click());
     await navigate('/login');
     await page.getByRole('button', { name: 'Zaboravio si lozinku?', exact: true }).click();

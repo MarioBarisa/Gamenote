@@ -1,6 +1,6 @@
 import { fetchUserRows } from './libraryData.js';
 
-const columns = 'id,title,platform,status,currently_playing,rating,notes,genre,genres_list,publisher,play_time,start_date,end_date,created_at,image_url,background_image,progress_mode,progress_value,progress_total,progress_source,achievement_percent';
+const columns = 'id,game_api_id,title,platform,status,currently_playing,rating,notes,genre,genres_list,publisher,play_time,start_date,end_date,created_at,image_url,background_image,progress_mode,progress_value,progress_total,progress_source,achievement_percent';
 const cache = new Map();
 const pending = new Map();
 const listeners = new Set();

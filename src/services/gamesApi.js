@@ -1,4 +1,5 @@
 import { ref, computed } from 'vue';
+import { t } from '../i18n/index.js';
 import { requestAppApi } from './appApi.js';
 
 const NEWS_SOURCES = [
@@ -8,6 +9,38 @@ const NEWS_SOURCES = [
 const homeCache = new Map();
 const endOfDay = () => new Date().setHours(24, 0, 0, 0);
 const newsExpiry = () => Date.now() + 15 * 60_000;
+
+const profileParams = { include: 'profile,time-to-beat' };
+
+function gallery(game, results) {
+  const image = game?.background_image_additional;
+  // Nulti indeks uvijek pripada banneru.
+  if (!image && results.length) return [{ image: game?.background_image || results[0].image }, ...results];
+  if (!image) return [];
+  return [{ image }, ...results.filter(shot => shot.image !== image)];
+}
+
+function readOverview(id, game, screenshots) {
+  if (String(game?.id) !== id || !Array.isArray(screenshots?.results)) throw new Error(t('appApi.theServiceIsUnavailableTry'));
+  if (!game.description_raw) game.description_raw = game.description || null;
+  return { game, screenshots: gallery(game, screenshots.results) };
+}
+
+export function optionalGameData(error) {
+  if (error.retryAfter || error.name === 'AbortError' || ![400, 404, 502].includes(error.status)) throw error;
+  return null;
+}
+
+async function requestWithImportRetry(payload, options) {
+  try {
+    return await requestAppApi(payload, options);
+  } catch (failure) {
+    if (!payload.work || !failure.retryAfter || failure.retryAfter > 15) throw failure;
+    await new Promise(resolve => setTimeout(resolve, failure.retryAfter * 1000 + Math.random() * 300));
+    options.signal?.throwIfAborted();
+    return requestAppApi(payload, options);
+  }
+}
 
 export const useGamesApi = () => {
   const pending = ref(0);
@@ -19,7 +52,9 @@ export const useGamesApi = () => {
     try {
       const strings = {};
       for (const [key, value] of Object.entries(params)) strings[key] = String(value);
-      return await requestAppApi({ action: 'games', path, params: strings }, options);
+      const payload = { action: 'games', path, params: strings };
+      if (options.work === 'import') payload.work = 'import';
+      return await requestWithImportRetry(payload, options);
     } catch (failure) {
       if (failure.name !== 'AbortError') error.value = failure.message;
       throw failure;
@@ -37,6 +72,50 @@ export const useGamesApi = () => {
   async function getGameScreenshots(id, options = {}) {
     return (await request(`/games/${encodeURIComponent(id)}/screenshots`, {}, options)).results || [];
   }
+  async function getGameOverview(id, options = {}) {
+    const key = String(id).replace(/^0+(?=[1-9])/, '');
+    if (/^[1-9]\d{0,9}$/.test(key)) {
+      try {
+        const params = options.profile ? profileParams : {};
+        const { game, screenshots, display } = await request(`/games/${key}/overview`, params, options);
+        return { ...readOverview(key, game, screenshots), display };
+      } catch (failure) {
+        // Neispravna galerija može sakriti valjane detalje.
+        if (failure.status !== 502 || failure.retryAfter) throw failure;
+      }
+    }
+    const game = options.profile && /^[1-9]\d{0,9}$/.test(key)
+      ? await getGameProfile(key, options)
+      : await getGameDetails(id, options);
+    const screenshots = await getGameScreenshots(id, options).catch(optionalGameData) || [];
+    return { game, screenshots: gallery(game, screenshots), display: game.display };
+  }
+
+  function getGameProfile(id, options) {
+    return request(`/games/${encodeURIComponent(id)}`, profileParams, options);
+  }
+  function getSimilarGames(id, options) {
+    return request(`/games/${encodeURIComponent(id)}/similar`, {}, options);
+  }
+
+  async function getGameMetadata(ids, options = {}) {
+    const data = await request('/games/metadata', { ids: ids.join(',') }, options);
+    const invalid = () => new Error(t('importers.metadataIsUnavailableTryAgain'));
+    if (!Array.isArray(data?.results) || !Array.isArray(data.missing) || data.count !== data.results.length) throw invalid();
+    const remaining = new Set(ids.map(String));
+    const result = new Map();
+    for (const row of data.results) {
+      const key = String(row?.id);
+      if (!remaining.delete(key)) throw invalid();
+      result.set(key, readOverview(key, row.game, row.screenshots));
+    }
+    for (const id of data.missing) {
+      if (!remaining.delete(String(id))) throw invalid();
+    }
+    if (remaining.size) throw invalid();
+    return result;
+  }
+
   async function getGameSeries(id, options = {}) {
     return request(`/games/${encodeURIComponent(id)}/game-series`, {}, options);
   }
@@ -100,9 +179,9 @@ export const useGamesApi = () => {
     } finally { pending.value--; }
   }
   const getMockGameNews = () => [];
-  const matchGame = (title, year) => request('/games/match', { title: title || '', ...(year ? { year } : {}) });
+  const matchGame = (title, year, options) => request('/games/match', { title: title || '', ...(year ? { year } : {}) }, options);
 
   return { isLoading: computed(() => pending.value > 0), error: computed(() => error.value), searchGames,
-    getGameDetails, getGameScreenshots, achievementCount, getPopularGames, getRecentGames,
+    getGameDetails, getGameOverview, getGameMetadata, getGameProfile, getSimilarGames, achievementCount, getPopularGames, getRecentGames,
     getThisYearGames, getGameNews, getMockGameNews, getGameSeries, matchGame };
 };

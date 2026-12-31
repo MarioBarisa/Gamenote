@@ -36,17 +36,34 @@ async function appApi(payload, authorization, options = {}) {
       return { status: 200, data: { url: result.data.url } };
     }
     let url;
+    const headers = {};
     if (payload.action === 'games') {
-      if (!/^\/games(?:\/(?:match|[\w-]{1,80})(?:\/(?:screenshots|game-series))?)?$/.test(payload.path || '')) return { status: 400, data: { error: 'Nepoznata API putanja.' } };
-      url = new URL(`https://api.gamenote.eu/api${payload.path}`);
-      const allowed = ['search', 'page', 'page_size', 'dates', 'metacritic', 'ordering', 'title', 'year'];
-      for (const [name, value] of Object.entries(payload.params || {})) {
-        if (!allowed.includes(name) || typeof value !== 'string' || value.length > 250) return { status: 400, data: { error: 'Neispravni parametri.' } };
+      const { path, params = {} } = payload;
+      const invalid = { status: 400, data: { error: 'Neispravni parametri.' } };
+      if (typeof path !== 'string' || !params || typeof params !== 'object' || Array.isArray(params)) return invalid;
+      let allowed = [];
+      if (path === '/games') allowed = ['search', 'page', 'page_size', 'dates', 'metacritic', 'ordering'];
+      else if (path === '/games/match') allowed = ['title', 'year'];
+      else if (path === '/games/metadata') {
+        if (typeof params.ids !== 'string' || params.ids.length > 274 || !/^[1-9]\d{0,9}(,[1-9]\d{0,9}){0,24}$/.test(params.ids)) return invalid;
+        allowed = ['ids'];
+      } else if (/^\/games\/[1-9]\d{0,9}(?:\/overview)?$/.test(path)) {
+        if (params.include === 'profile,time-to-beat') allowed = ['include'];
+      } else if (!/^\/games\/[1-9]\d{0,9}\/similar$/.test(path)) {
+        const id = /^\/games\/(\d{1,80})(?:\/(?:screenshots|game-series))?$/.exec(path)?.[1];
+        if (!id || !Number.isSafeInteger(Number(id)) || Number(id) <= 0) return invalid;
+      }
+      url = new URL(`https://api.gamenote.eu/api${path}`);
+      for (const [name, value] of Object.entries(params)) {
+        if (!allowed.includes(name) || typeof value !== 'string' || (name !== 'ids' && value.length > 250)) return invalid;
         url.searchParams.set(name, value);
       }
+      url.searchParams.sort();
       const key = env.GAMES_API_KEY || env.VITE_RAWG_API_KEY;
       if (!key) return { status: 503, data: { error: 'Katalog igara nije konfiguriran.' } };
-      url.searchParams.set('key', key);
+      headers.Authorization = `Bearer ${key}`;
+      headers['X-Gamenote-Client'] = 'web';
+      if (payload.work === 'import') headers['X-Gamenote-Work'] = 'import';
     } else if (payload.action === 'news' && Number.isInteger(payload.feed) && feeds[payload.feed]) {
       const feed = feeds[payload.feed];
       url = new URL('https://api.rss2json.com/v1/api.json');
@@ -55,12 +72,23 @@ async function appApi(payload, authorization, options = {}) {
       const key = env.RSS_API_KEY || env.VITE_RSS_API_KEY;
       if (key) url.searchParams.set('api_key', key);
     } else return { status: 400, data: { error: 'Nepoznata radnja.' } };
-    const cacheKey = JSON.stringify(payload);
+    const cacheKey = payload.action === 'games' ? url.href : `news:${payload.feed}`;
     const saved = cache.get(cacheKey);
     if (saved?.until > Date.now()) return { status: 200, data: saved.data };
-    const response = await request(url, { signal: AbortSignal.timeout(12000), redirect: 'error' });
+    const response = await request(url, { signal: AbortSignal.timeout(12000), redirect: 'error', headers });
+    if (payload.action === 'games') {
+      const fallback = response.headers.get('X-Gamenote-Fallback') === '1';
+      if (fallback || [429, 503, 504].includes(response.status)) {
+        const delay = Number(response.headers.get('Retry-After'));
+        const retryAfter = Number.isSafeInteger(delay) && delay > 0 && delay <= 86400 ? delay : 1;
+        return { status: response.status === 429 ? 429 : 503, retryAfter,
+          data: { error: 'Usluga trenutačno nije dostupna. Pokušaj ponovno.' } };
+      }
+      if ([400, 404].includes(response.status)) return { status: response.status, data: { error: 'Dohvat nije uspio. Pokušaj ponovno.' } };
+    }
     if (!response.ok) return { status: response.status === 429 ? 429 : 502, data: { error: 'Dohvat nije uspio. Pokušaj ponovno.' } };
     const data = await response.json();
+    if (payload.path === '/games/metadata' || data?.display?.unavailable?.length) return { status: 200, data };
     if (cache.size >= 200) cache.delete(cache.keys().next().value);
     cache.set(cacheKey, { until: Date.now() + 300000, data });
     return { status: 200, data };

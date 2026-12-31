@@ -52,13 +52,13 @@ export async function checkGameDates(browser, url, handleRequest, writes) {
     let groupCalls = 0;
     let detailCalls = 0;
     await page.route(api, route => {
-      const first = route.request().postDataJSON().path === '/games/101';
+      const first = route.request().postDataJSON().path === '/games/101/overview';
       detailCalls++;
       const names = first ? ['PC'] : ['PlayStation 5', 'Xbox One'];
-      return route.fulfill({ json: {
+      return route.fulfill({ json: { screenshots: { results: [] }, game: {
         id: first ? 101 : 102, achievements_count: first ? 99 : 13,
         platforms: names.map(name => ({ platform: { name } })),
-      } });
+      } } });
     });
     await page.route(groupRequests, async route => {
       const id = ++groupCalls;
@@ -73,6 +73,7 @@ export async function checkGameDates(browser, url, handleRequest, writes) {
     releaseFirst();
     await page.evaluate(() => window.firstSelection);
     assert.equal(detailCalls, 2);
+    await expect(form.locator('select[id$="-2"] option:not(:disabled)')).toHaveText(['PlayStation 5', 'Xbox One', 'Other']);
     await expect(form.locator('input[id$="-1"]')).toHaveValue('Second');
     await expect(form.locator('select[id$="-2"]')).toHaveValue('');
     await expect(form.getByText('Group 2', { exact: true })).toBeVisible();
@@ -94,6 +95,7 @@ export async function checkGameDates(browser, url, handleRequest, writes) {
         } else {
           await page.getByRole('button', { name: 'Dodaj u Gamenote', exact: true }).click();
         }
+        await expect(form.locator('select[id$="-2"] option:not(:disabled)')).toHaveText(['PC', 'PlayStation 5', 'PlayStation 4', 'Other']);
         await form.locator('select[id$="-2"]').selectOption('PC');
       }
       await open();

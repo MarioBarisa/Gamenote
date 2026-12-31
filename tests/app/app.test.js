@@ -14,7 +14,7 @@ import { createPersistedState } from 'pinia-plugin-persistedstate';
 import { useThemeStore } from '../../src/stores/theme.js';
 import daisyThemes from 'daisyui/theme/object';
 import { fetchUserRows } from '../../src/services/libraryData.js';
-import { createGameForm, buildGameUpdate, todayISODate, endDateForStatus, changeGameStatus, parseGameDate, resetNewGameDates } from '../../src/services/gameForm.js';
+import { newGamePlatforms, createGameForm, buildGameUpdate, todayISODate, endDateForStatus, changeGameStatus, parseGameDate, resetNewGameDates } from '../../src/services/gameForm.js';
 import { shareLink } from '../../src/services/shareLink.js';
 import { validateBackup } from '../../src/services/backupValidation.js';
 import { getGamerCardStats, PLAYER_TITLES } from '../../src/services/gamerCard.js';
@@ -413,13 +413,14 @@ test('backup provjerava verziju i sve veze', () => {
 });
 
 test('serverski katalog kodira pretragu i skriva ključ', async () => {
-  let target;
+  let target, auth;
   const response = await appApi({ action: 'games', path: '/games', params: { search: 'Ratchet & Clank' } }, null, {
-    ip: 'catalog-test', env: { GAMES_API_KEY: 'fixture-secret' }, fetch: async url => { target = new URL(url); return Response.json({ results: [] }); },
+    ip: 'catalog-test', env: { GAMES_API_KEY: 'fixture-secret' }, fetch: async (url, init) => { auth = init.headers.Authorization; target = new URL(url); return Response.json({ results: [] }); },
   });
   assert.equal(response.status, 200);
   assert.equal(target.searchParams.get('search'), 'Ratchet & Clank');
-  assert.equal(target.searchParams.get('key'), 'fixture-secret');
+  assert.equal(auth, 'Bearer fixture-secret');
+  assert.equal(target.href.includes('fixture-secret'), false);
   assert.equal(JSON.stringify(response).includes('fixture-secret'), false);
 });
 
@@ -562,4 +563,65 @@ test('A later edit cannot erase an earlier unlock during the same read', () => {
     { changes: [{ game, previous: milestone }] },
   ];
   assert.deepEqual(pendingAwards([game], actions).map(item => item.id), ['speed']);
+});
+
+test('nova igra nudi samo dostupne platforme i Other bez promjene starih zapisa', () => {
+  const platforms = ['PC (Microsoft Windows)', 'PC', 'Xbox Series X|S', 'MS-DOS'].map(name => ({ platform: { name } }));
+  assert.deepEqual(newGamePlatforms({ platforms }), { options: ['PC', 'Xbox Series X/S', 'Other'], selected: '' });
+  assert.deepEqual(newGamePlatforms({ platforms: [{ name: 'PlayStation 2' }] }), { options: ['Other'], selected: 'Other' });
+  assert.deepEqual(newGamePlatforms({}), { options: ['Other'], selected: 'Other' });
+  assert.deepEqual(newGamePlatforms({ platform: 'PC', platforms_list: '["Android"]' }), { options: ['Android', 'Other'], selected: 'Android' });
+  assert.equal(createGameForm({ platform: 'PlayStation 2' }).platform, 'PlayStation 2');
+});
+
+test('katalog ograničava profil i slične igre na odgovarajuće rute', async () => {
+  const options = { env: { GAMES_API_KEY: 'fixture' }, fetch: async url => Response.json({ include: url.searchParams.get('include') }) };
+  const call = (path, params = {}) => appApi({ action: 'games', path, params }, null, options);
+  const include = 'profile,time-to-beat';
+  for (const path of ['/games/42', '/games/42/overview']) {
+    assert.equal((await call(path, { include })).data.include, include);
+    assert.equal((await call(path, { include: 'all' })).status, 400);
+  }
+  assert.equal((await call('/games/42/similar')).status, 200);
+  assert.equal((await call('/games/42/similar', { include })).status, 400);
+  assert.equal((await call('/games/invalid/similar')).status, 400);
+});
+
+test('katalog dopušta 25 ID-jeva samo na metadata ruti', async () => {
+  const ids = Array(25).fill('1234567890').join(',');
+  const calls = [];
+  const options = { env: { GAMES_API_KEY: 'fixture' }, fetch: async url => {
+    calls.push(url.pathname);
+    return Response.json({});
+  } };
+  const call = (path, params) => appApi({ action: 'games', path, params }, null, options);
+  assert.equal((await call('/games/metadata', { ids })).status, 200);
+  assert.equal((await call('/games/12/overview', {})).status, 200);
+  for (const invalid of ['1,0', '01', '1,,2', '12345678901', Array(26).fill('1').join(',')]) {
+    assert.equal((await call('/games/metadata', { ids: invalid })).status, 400);
+  }
+  for (const path of ['/games', '/games/match', '/games/12/overview', '/games/metadata/overview']) {
+    assert.equal((await call(path, { ids: '1' })).status, 400);
+  }
+  assert.equal((await call('/games', { search: ids })).status, 400);
+  assert.deepEqual(calls, ['/api/games/metadata', '/api/games/12/overview']);
+});
+
+test('privremeni odgovor kataloga ne ulazi u cache, stvaran prazan rezultat se dijeli', async () => {
+  const calls = [];
+  const options = { env: { GAMES_API_KEY: 'fixture' }, fetch: async (_, init) => {
+    calls.push(init.headers['X-Gamenote-Work']);
+    if (calls.length <= 2) return Response.json({}, { status: calls.length === 1 ? 200 : 404,
+      headers: { 'X-Gamenote-Fallback': '1', 'Retry-After': '3' } });
+    return Response.json({ results: [] });
+  } };
+  const query = { action: 'games', path: '/games', params: { search: 'Test dostupnosti' } };
+  for (let i = 0; i < 2; i++) {
+    const failure = await appApi({ ...query, work: 'import' }, null, options);
+    assert.equal(failure.status, 503);
+    assert.equal(failure.retryAfter, 3);
+  }
+  assert.deepEqual((await appApi(query, null, options)).data, { results: [] });
+  assert.deepEqual((await appApi({ ...query, work: 'import' }, null, options)).data, { results: [] });
+  assert.deepEqual(calls, ['import', 'import', undefined]);
 });

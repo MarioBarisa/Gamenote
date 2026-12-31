@@ -101,18 +101,20 @@
 
     <!-- API dodaj igru -->
     <GameFormDialog :form="apiGameForm" v-slot="{ requestClose }" v-if="showApiGameModal" :label="$t('common.addToGamenote')" :busy="saveLoading" @close="closeApiGameModal">
-          <button type="button" class="btn btn-sm btn-circle btn-ghost absolute right-2 top-2 z-20" :aria-label="$t('common.close')" :disabled="saveLoading" @click.stop="requestClose">✕</button>
-        <h3 class="font-bold text-2xl mb-4">{{ $t('common.addToGamenote') }}</h3>
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h3 class="font-bold text-lg sm:text-2xl">{{ $t('common.addToGamenote') }}</h3>
+          <button autofocus type="button" class="btn btn-sm btn-circle btn-ghost shrink-0" :aria-label="$t('common.close')" :disabled="saveLoading" @click.stop="requestClose">✕</button>
+        </div>
         
-        <div v-if="apiGameDetails" class="mb-6">
-          <div class="flex gap-4 mb-4">
+        <div v-if="apiGameDetails" class="mb-3 sm:mb-6">
+          <div class="flex gap-3 sm:gap-4">
             <img 
               :src="apiGameDetails.background_image || 'https://placehold.co/150x200?text=No+Image'" 
               :alt="apiGameDetails.name" 
-              class="w-24 h-32 object-cover rounded"
+              class="w-16 h-24 sm:w-24 sm:h-32 shrink-0 object-cover rounded"
             />
-            <div class="min-w-0">
-              <h4 class="text-[1.375rem] font-bold [overflow-wrap:anywhere]">{{ apiGameDetails.name }}</h4>
+            <div class="min-w-0 [overflow-wrap:anywhere]">
+              <h4 class="text-lg sm:text-[1.375rem] font-bold [overflow-wrap:anywhere]">{{ apiGameDetails.name }}</h4>
               <p class="text-sm opacity-70">{{ formatReleaseDate(apiGameDetails.released) }}</p>
               <p class="text-sm"><strong>{{ $t('common.genreLabel') }}</strong> {{ apiGameDetails.genres?.map(g => g.name).join(', ') || 'N/A' }}</p>
               <p class="text-sm"><strong>{{ $t('common.publisher') }}</strong> {{ apiGameDetails.publishers?.map(p => p.name).join(', ') || 'N/A' }}</p>
@@ -124,7 +126,7 @@
           {{ $t('ux.owned', [entry.platform]) }}
           <router-link class="link" :to="'/game/' + entry.id">{{ $t('ux.open') }}</router-link>
         </div>
-        <form @submit.prevent="saveApiGame" class="space-y-6">
+        <form @submit.prevent="saveApiGame" class="space-y-3 sm:space-y-6">
           <div class="grid grid-cols-2 gap-4">
             <div class="form-control col-span-2 sm:col-span-1">
               <label class="label font-medium" :for="fieldId + '-1'">{{ $t('common.name') }}</label>
@@ -340,7 +342,7 @@ import { useId } from 'vue';
 import GameFormDialog from '../components/GameFormDialog.vue';
 import PlayDates from '../components/PlayDates.vue';
 import { notify } from '../services/notice.js';
-import { buildGameUpdate, progressFields, changeGameStatus, resetNewGameDates } from '../services/gameForm';
+import { newGamePlatforms, buildGameUpdate, progressFields, changeGameStatus, resetNewGameDates } from '../services/gameForm';
 import { fetchUserRows } from '../services/libraryData';
 import { celebrateGames } from '../services/gameMoments.js';
 import { getFreshGames, invalidateGames } from '../services/libraryCache.js';
@@ -384,14 +386,12 @@ export default {
     const saveLoading = ref(false);
     const showApiGameModal = ref(false);
     const apiGameDetails = ref(null);
+    let gameScreenshots = [];
     const apiGameStoresList = ref([]);
     
     const cardConfig = computed(() => cardSizeStore.getSizeConfig(cardSizeStore.cardSize));
     
-    const platforms = [
-      'PC', 'PlayStation 5', 'PlayStation 4', 'Xbox Series X/S', 'Xbox One', 
-      'Nintendo Switch', 'Nintendo Switch 2', 'iOS', 'Android', 'Other'
-    ];
+    const platforms = ref([]);
     
     const emptyGame = () => ({
       title: '',
@@ -584,7 +584,7 @@ export default {
       const version = ++detailVersion;
       operationError.value = '';
       try {
-        const details = await gamesApi.getGameDetails(game.id);
+        const { game: details, screenshots } = await gamesApi.getGameOverview(game.id);
         if (disposed || version !== detailVersion) return;
         if (!details) {
           operationError.value = t('addGame.detailsCouldntBeLoaded');
@@ -595,12 +595,14 @@ export default {
         if (disposed || version !== detailVersion) return;
 
         // Popuni samo posljednji odabrani unos.
-        const supported = platforms.filter(platform => details.platforms?.some(item => item.platform?.name === platform));
+        const choices = newGamePlatforms(details);
+        platforms.value = choices.options;
         apiGameDetails.value = details;
+        gameScreenshots = screenshots;
         apiGameStoresList.value = groups;
         Object.assign(apiGameForm, emptyGame(), {
           title: game.name || details.name,
-          platform: supported.length === 1 ? supported[0] : '',
+          platform: choices.selected,
           genre: details.genres?.map(g => g.name).join(', ') || '',
           publisher: details.publishers?.map(p => p.name).join(', ') || '',
           game_api_id: String(game.id),
@@ -703,12 +705,7 @@ export default {
         };
         Object.assign(gameData, progressFields(apiGameForm), { title: apiGameForm.title.trim(), currently_playing: apiGameForm.status === 'playing' });
 
-        try {
-          const screenshots = await gamesApi.getGameScreenshots(apiGameDetails.value.id);
-          gameData.screenshot_urls = JSON.stringify(screenshots?.map(s => s.image) || []);
-        } catch (error) {
-          console.warn('Could not fetch screenshots:', error);
-        }
+        gameData.screenshot_urls = JSON.stringify(gameScreenshots.map(s => s.image));
 
         try {
           const seriesData = await gamesApi.getGameSeries(apiGameDetails.value.id);

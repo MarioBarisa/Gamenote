@@ -9,7 +9,8 @@ import { buildPsnRow, buildPsnPatch, buildPsnIndex, matchPsnGame, findPsnTrophyT
 import { matchSteamGame } from '../../src/services/steamImport.js';
 import { otherPlatforms, relatedGameTitles } from '../../src/services/importerMatching.js';
 import { resolveImporterGame } from '../../src/services/importerResolution.js';
-import { loadImporterMetadata } from '../../src/services/importerMetadata.js';
+import { useGamesApi } from '../../src/services/gamesApi.js';
+import { createImporterLookup, loadImporterMetadata } from '../../src/services/importerMetadata.js';
 import { loadImporterPoster } from '../../src/services/importerPosters.js';
 import { importers, existingRow, catalogGame, userId } from './fixtures.js';
 
@@ -82,8 +83,7 @@ for (const provider of importers) {
     const details = catalogGame(provider);
     const api = {
       matchGame: async () => ({ id: details.id, name: details.name }),
-      getGameDetails: async () => details,
-      getGameScreenshots: async () => [{ image: 'catalog-screen' }],
+      getGameOverview: async () => ({ game: details, screenshots: [{ image: 'catalog-screen' }] }),
       getGameSeries: async () => ({ results: [{ id: 'next', name: 'Nastavak' }] }),
     };
     const metadata = await loadImporterMetadata(api, provider.newName);
@@ -97,22 +97,27 @@ for (const provider of importers) {
     assert.deepEqual(JSON.parse(row.screenshot_urls), ['catalog-screen']);
     assert.equal(JSON.parse(row.series_games)[0].name, 'Nastavak');
   });
-  test(`${provider.id}: nedostupne slike ili serijal ne blokiraju valjane detalje`, async () => {
+  test(`${provider.id}: nedostupne slike ili serijal ne blokiraju valjane detalje`, async t => {
     const details = catalogGame(provider);
+    const api = useGamesApi();
     for (const [screenshotsFail, seriesFail] of [[true, false], [false, true], [true, true]]) {
-      const api = {
-        matchGame: async () => ({ id: details.id, name: details.name }),
-        getGameDetails: async () => details,
-        getGameScreenshots: async () => { if (screenshotsFail) throw new Error('Nedostupne snimke'); return [{ image: 'catalog-screen' }]; },
-        getGameSeries: async () => { if (seriesFail) throw new Error('Nedostupan serijal'); return { results: [{ id: 'next', name: 'Nastavak' }] }; },
-      };
+      const mock = t.mock.method(globalThis, 'fetch', async (_, init) => {
+        const { path, work } = JSON.parse(init.body);
+        assert.equal(work, 'import');
+        if (path === '/games/match') return Response.json(details);
+        if (path.endsWith('/overview') || (screenshotsFail && path.endsWith('/screenshots'))) return Response.json({}, { status: 502 });
+        if (path.endsWith('/screenshots')) return Response.json({ results: [{ image: 'catalog-screen' }] });
+        if (path.endsWith('/game-series')) return seriesFail ? Response.json({}, { status: 502 }) : Response.json({ results: [{ id: 'next', name: 'Nastavak' }] });
+        return Response.json(details);
+      });
       const metadata = await loadImporterMetadata(api, provider.newName);
       assert.equal(metadata.game_api_id, String(details.id));
       assert.equal(metadata.description, details.description_raw);
-      assert.deepEqual(JSON.parse(metadata.screenshot_urls), screenshotsFail ? [] : ['catalog-screen']);
+      assert.deepEqual(JSON.parse(metadata.screenshot_urls), screenshotsFail ? [] : [details.background_image, 'catalog-screen']);
       assert.equal(JSON.parse(metadata.series_games).length, seriesFail ? 0 : 1);
-      api.getGameDetails = async () => { throw new Error('Nedostupni detalji'); };
-      await assert.rejects(loadImporterMetadata(api, provider.newName), /Nedostupni detalji/);
+      mock.mock.restore();
+      const unavailable = { matchGame: async () => details, getGameOverview: async () => { throw new Error('Nedostupni detalji'); } };
+      await assert.rejects(loadImporterMetadata(unavailable, provider.newName), /Nedostupni detalji/);
     }
   });
   test(`${provider.id}: druga platforma je novi unos s informacijom`, () => {
@@ -161,8 +166,8 @@ test('promotivni dodatak nije nastavak, DLC ili novo izdanje', () => {
 test('Gamenote metapodaci prepoznaju izvorni naziv s obljetnicom', async () => {
   const api = {
     matchGame: async () => ({ id: 'genshin', name: 'Genshin Impact' }),
-    getGameDetails: async () => ({ id: 'genshin', name: 'Genshin Impact' }),
-    getGameScreenshots: async () => [], getGameSeries: async () => ({ results: [] }),
+    getGameOverview: async () => ({ game: { id: 'genshin', name: 'Genshin Impact' }, screenshots: [] }),
+    getGameSeries: async () => ({ results: [] }),
   };
   const metadata = await loadImporterMetadata(api, 'Genshin Impact 6th Anniversary');
   assert.equal(metadata.title, 'Genshin Impact');
@@ -195,11 +200,18 @@ test('poster koristi katalog prije importa i dijeli isti dohvat', async () => {
   const title = 'Poster fixture';
   const api = {
     matchGame: async () => { requests++; return { id: 'poster', name: title }; },
-    getGameDetails: async () => { requests++; return { id: 'poster', name: title, background_image: 'https://catalog.test/poster.jpg' }; },
+    getGameOverview: async () => {
+      requests++;
+      return { game: { id: 'poster', name: title, background_image: 'https://catalog.test/poster.jpg' }, screenshots: [{ image: 'screen' }] };
+    },
+    getGameSeries: async () => { requests++; return { results: [] }; },
   };
   const result = await Promise.all([loadImporterPoster(api, title), loadImporterPoster(api, title)]);
   assert.deepEqual(result, ['https://catalog.test/poster.jpg', 'https://catalog.test/poster.jpg']);
   assert.equal(requests, 2);
+  const metadata = await loadImporterMetadata(api, title);
+  assert.deepEqual(JSON.parse(metadata.screenshot_urls), ['screen']);
+  assert.equal(requests, 3);
 });
 
 test('nepouzdani i višestruki rezultati ne preuzimaju tuđe metapodatke', async () => {
@@ -207,7 +219,7 @@ test('nepouzdani i višestruki rezultati ne preuzimaju tuđe metapodatke', async
   const api = {
     matchGame: async () => ({ id: 'wrong', name: 'Druga igra' }),
     searchGames: async () => ({ results: [{ id: 'a', name: 'Igra' }, { id: 'b', name: 'Igra' }] }),
-    getGameDetails: async () => { detailsRequests++; },
+    getGameOverview: async () => { detailsRequests++; },
   };
   assert.equal(await loadImporterMetadata(api, 'Igra'), null);
   assert.equal(detailsRequests, 0);
@@ -230,4 +242,108 @@ test('svaka aktivna platforma ima zajedničke fixtures', () => {
     .map(match => match[1]).filter(tab => !['migrate', 'backup', 'refresh'].includes(tab));
   assert.ok(tabs.length >= 2);
   for (const tab of new Set(tabs)) assert.ok(importers.some(provider => provider.id === tab), `Dodaj ${tab} u fixtures.`);
+});
+
+test('osvježavanje spaja 100 ID-jeva u četiri zahtjeva i dijeli serijale', async t => {
+  const keys = Array.from({ length: 100 }, (_, index) => String(1000 + index));
+  const batches = [];
+  const series = [];
+  t.mock.method(globalThis, 'fetch', async (_, init) => {
+    const { path, params, work } = JSON.parse(init.body);
+    assert.equal(work, 'import');
+    if (path === '/games/metadata') {
+      const ids = params.ids.split(',');
+      batches.push(ids);
+      const results = ids.filter(id => id !== '1001').reverse().map(id => ({
+        id: Number(id), game: { id: Number(id), name: id, background_image_additional: 'hero-' + id }, screenshots: { results: [{ image: id }] },
+      }));
+      return Response.json({ results, count: results.length, missing: ids.includes('1001') ? [1001] : [] });
+    }
+    series.push(path);
+    return Response.json({ results: [] });
+  });
+  const rows = [...keys, '1000', '1001', '01002'];
+  const lookup = createImporterLookup(useGamesApi(), rows);
+  for (const id of rows) {
+    const data = await lookup(id);
+    if (id === '1001') assert.equal(data, null);
+    else {
+      assert.equal(data.game.id, Number(id));
+      assert.deepEqual(data.screenshots.map(shot => shot.image), ['hero-' + Number(id), String(Number(id))]);
+    }
+  }
+  assert.equal(batches.length, 4);
+  assert.deepEqual(batches.flat(), keys);
+  assert.deepEqual(series, keys.filter(id => id !== '1001').map(id => `/games/${id}/game-series`));
+});
+
+test('uvoz spaja naslove tek nakon podudaranja i provjerava vraćenu igru', async () => {
+  const titles = ['Igra', 'Druga', 'Igra', 'Treća'];
+  const calls = [];
+  const api = {
+    matchGame: async (name, year, options) => {
+      assert.equal(options.work, 'import');
+      calls.push(name);
+      return { id: titles.indexOf(name) + 1, name };
+    },
+    getGameMetadata: async ids => {
+      assert.deepEqual(ids, ['1', '2', '4']);
+      return new Map([['1', { game: { id: 1, name: 'Igra' }, screenshots: [] }], ['2', { game: { id: 2, name: 'Kriva' } }]]);
+    },
+    getGameSeries: async id => { calls.push(id); return { results: [] }; },
+  };
+  const lookup = createImporterLookup(api, titles, { byTitle: true });
+  for (const title of titles) {
+    const data = await loadImporterMetadata(api, title, lookup);
+    if (title === 'Igra') assert.equal(data.game_api_id, '1');
+    else assert.equal(data, null);
+  }
+  assert.deepEqual(calls, ['Igra', 'Druga', 'Treća', '1']);
+});
+
+test('pogreška jednog naslova ne prekida ostale u paketu', async () => {
+  const titles = ['Alpha', 'Beta', 'Gamma'];
+  const api = {
+    async matchGame(name) {
+      if (name === 'Beta') throw Object.assign(new Error(), { status: 400 });
+      return { id: titles.indexOf(name) + 1, name };
+    },
+    async getGameMetadata(ids) {
+      assert.deepEqual(ids, ['1', '3']);
+      return new Map(ids.map(id => [id, { game: { id, name: titles[id - 1] } }]));
+    },
+    async getGameSeries() { return { results: [] }; },
+  };
+  const lookup = createImporterLookup(api, titles, { byTitle: true });
+  assert.equal((await lookup('Alpha')).game.id, '1');
+  assert.equal(await lookup('Beta'), null);
+  assert.equal((await lookup('Gamma')).game.id, '3');
+});
+
+test('uvoz prosljeđuje ograničenja kataloga i prekid zahtjeva', async () => {
+  for (const reason of [{ status: 429 }, { status: 502, retryAfter: 30 }, { name: 'AbortError' }]) {
+    const error = Object.assign(new Error(), reason);
+    const api = {
+      async getGameOverview() { return { game: { id: 1 } }; },
+      async getGameSeries() { throw error; },
+      async matchGame() { throw error; },
+    };
+    await assert.rejects(createImporterLookup(api, ['1'])('1'), e => e === error);
+    await assert.rejects(loadImporterMetadata(api, 'Beta'), e => e === error);
+  }
+});
+
+test('nepotpun ili odbijen paket ne pokreće pojedinačne pozive', async t => {
+  for (const response of [
+    Response.json({ count: 1, results: [{ id: 1, game: { id: 2 }, screenshots: { results: [] } }], missing: [2] }),
+    Response.json({ count: 0, results: [], missing: [1] }),
+    Response.json({}, { status: 503, headers: { 'Retry-After': '60' } }),
+  ]) {
+    const mock = t.mock.method(globalThis, 'fetch', async () => response);
+    const lookup = createImporterLookup(useGamesApi(), ['1', '2']);
+    await assert.rejects(lookup('1'));
+    await assert.rejects(lookup('2'));
+    assert.equal(mock.mock.callCount(), 1);
+    mock.mock.restore();
+  }
 });

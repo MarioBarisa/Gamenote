@@ -35,9 +35,9 @@ export async function checkLoadingSkeletons(browser, origin, artifacts) {
     const url = new URL(route.request().url());
     if (url.pathname === '/.netlify/functions/app-api') {
       const input = route.request().postDataJSON();
-      if (input.path === '/games/13') {
+      if (input.path === '/games/13/overview') {
         await gates.get('shared-game')?.promise;
-        return route.fulfill({ json: { id: 13, name: 'Dijeljena igra', background_image: '/game-placeholder.svg', genres: [], platforms: [] } });
+        return route.fulfill({ json: { game: { id: 13, name: 'Dijeljena igra', background_image: '/game-placeholder.svg', genres: [], platforms: [] }, screenshots: { results: [] } } });
       }
       return route.fulfill({ json: { results: [] } });
     }

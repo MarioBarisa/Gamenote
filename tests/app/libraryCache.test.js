@@ -7,7 +7,10 @@ function database(load) {
     from(table) {
       assert.equal(table, 'games');
       return {
-        select() { return this; },
+        select(columns) {
+          assert.ok(columns.split(',').includes('game_api_id'));
+          return this;
+        },
         eq() { return this; },
         order() { return this; },
         range() { return this; },

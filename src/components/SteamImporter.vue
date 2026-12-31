@@ -68,7 +68,7 @@ import { loadSteamLibraryRows, buildSteamPatch, buildSteamRow } from '../service
 import { fetchUserRows } from '../services/libraryData';
 import { celebrateGames } from '../services/gameMoments.js';
 import { invalidateGames } from '../services/libraryCache.js';
-import { loadImporterMetadata } from '../services/importerMetadata';
+import { createImporterLookup, loadImporterMetadata } from '../services/importerMetadata';
 import { resolveImporterGame, loadImporterChoices, saveImporterChoices } from '../services/importerResolution';
 import { httpUrl } from '../services/safeContent';
 import { otherPlatforms } from '../services/importerMatching';
@@ -273,6 +273,7 @@ async function saveSelected(existing) {
         if (match.row) targets.add(match.row.id);
       }
     }
+    const lookup = existing ? null : createImporterLookup(gamesApi, toSave.map(game => game.name), { byTitle: true, signal });
     for (const game of toSave) {
       checkActive(signal);
       progress.value = `${existing ? t('steamImporter.syncing') : t('steamImporter.importing')}: ${game.name} (${done.value + 1}/${total.value})`;
@@ -310,7 +311,7 @@ async function saveSelected(existing) {
         }
         changes.push({ game: { ...match.row, ...patch }, previous: match.row });
       } else {
-        const metadata = await loadImporterMetadata(gamesApi, game.name);
+        const metadata = await loadImporterMetadata(gamesApi, game.name, lookup);
         if (!metadata) { missingMetadata.push(game.name); done.value++; continue; }
         checkActive(signal);
         const row = { ...buildSteamRow(currentUserId, game, extras.value[game.appId], achievements), ...metadata };

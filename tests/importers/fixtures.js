@@ -33,7 +33,7 @@ export function existingRow(provider) {
 
 export function catalogGame(provider, title = provider.newName) {
   return {
-    id: 'catalog-' + provider.id + (title === provider.existingName ? '-existing' : ''), name: title,
+    id: (provider.id === 'steam' ? 1001 : 2001) + (title === provider.existingName ? 1 : 0), name: title,
     background_image: 'https://images.importers.test/catalog-cover.jpg',
     description_raw: 'Opis iz Gamenote kataloga', released: '2020-01-01',
     metacritic: 88, esrb_rating: { name: 'Teen' }, website: 'https://example.test/game',

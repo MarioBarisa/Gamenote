@@ -1,31 +1,63 @@
-import { normalizeTitle, baseGameTitle, relatedGameTitles } from './importerMatching.js';
+import { optionalGameData } from './gamesApi.js';
+import { matchImporterTitle, relatedGameTitles } from './importerMatching.js';
+import { cachedPosterOverview } from './importerPosters.js';
 
-export async function findImporterCatalogGame(api, title) {
-  const normalized = normalizeTitle(title);
-  let match = await api.matchGame(title);
-  if (!match?.id || !relatedGameTitles(match.name, title)) {
-    const search = await api.searchGames(title);
-    let matches = (search.results || []).filter(game => normalizeTitle(game.name) === normalized);
-    if (!matches.length) matches = (search.results || []).filter(game => relatedGameTitles(game.name, title));
-    if (!matches.length && baseGameTitle(title) !== normalized) {
-      const baseSearch = await api.searchGames(baseGameTitle(title));
-      matches = (baseSearch.results || []).filter(game => relatedGameTitles(game.name, title));
+// Serijal dohvati jednom po igri.
+export function createImporterLookup(api, keys, { byTitle = false, signal } = {}) {
+  const options = { work: 'import', signal };
+  const unique = [...new Set(keys)];
+  const matches = new Map();
+  const overviews = new Map();
+  const series = new Map();
+  const failed = new Map();
+
+  return async key => {
+    if (!matches.has(key)) {
+      const start = unique.indexOf(key);
+      const ids = new Set();
+      const size = byTitle && start === 0 ? 10 : 25;
+      for (const value of unique.slice(start, start + size)) {
+        const poster = byTitle && await cachedPosterOverview(value)?.catch(optionalGameData);
+        if (poster && relatedGameTitles(poster.game.name, value)) {
+          const id = String(poster.game.id);
+          matches.set(value, id);
+          overviews.set(id, poster);
+          continue;
+        }
+        const id = byTitle ? await matchImporterTitle(api, value, options).catch(optionalGameData) : String(value).replace(/^0+(?=[1-9])/, '');
+        matches.set(value, id);
+        if (id) ids.add(id);
+      }
+      const batch = [...ids].filter(id => !overviews.has(id) && /^[1-9]\d{0,9}$/.test(id));
+      if (batch.length > 1) {
+        try {
+          const data = await api.getGameMetadata(batch, options);
+          for (const id of batch) overviews.set(id, data.get(id) || null);
+        } catch (error) {
+          // Ne ponavljaj neuspjelu grupu po igri.
+          for (const id of batch) failed.set(id, error);
+          throw error;
+        }
+      }
     }
-    if (matches.length !== 1) return null;
-    match = matches[0];
-  }
-  const details = await api.getGameDetails(match.id);
-  if (!details?.id || !relatedGameTitles(details.name, title)) return null;
-  return details;
+    const id = matches.get(key);
+    if (!id) return null;
+    if (failed.has(id)) throw failed.get(id);
+    if (!overviews.has(id)) overviews.set(id, await api.getGameOverview(id, options));
+    const overview = overviews.get(id);
+    if (!overview?.game?.id || String(overview.game.id) !== id || (byTitle && !relatedGameTitles(overview.game.name, key))) return null;
+    if (!series.has(id)) {
+      const data = await api.getGameSeries(id, options).catch(optionalGameData);
+      series.set(id, data?.results || []);
+    }
+    return { ...overview, series: series.get(id) };
+  };
 }
 
-export async function loadImporterMetadata(api, title) {
-  const details = await findImporterCatalogGame(api, title);
-  if (!details) return null;
-  const [screenshots, series] = await Promise.all([
-    api.getGameScreenshots(details.id).catch(() => []),
-    api.getGameSeries(details.id).catch(() => ({ results: [] })),
-  ]);
+export async function loadImporterMetadata(api, title, lookup = createImporterLookup(api, [title], { byTitle: true })) {
+  const data = await lookup(title);
+  if (!data) return null;
+  const { game: details, screenshots, series } = data;
   return {
     title: details.name,
     game_api_id: String(details.id),
@@ -43,7 +75,7 @@ export async function loadImporterMetadata(api, title) {
     platforms_list: JSON.stringify(details.platforms?.map(item => item.platform.name) || []),
     publishers_list: JSON.stringify(details.publishers?.map(item => item.name) || []),
     screenshot_urls: JSON.stringify((screenshots || []).map(item => item.image)),
-    series_games: JSON.stringify((series?.results || []).map(game => ({
+    series_games: JSON.stringify(series.map(game => ({
       id: game.id, name: game.name, released: game.released, background_image: game.background_image,
     }))),
   };

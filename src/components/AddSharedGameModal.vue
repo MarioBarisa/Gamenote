@@ -7,8 +7,12 @@
         <p v-if="error" role="alert" class="alert alert-error sm:col-span-2">{{ error }}</p>
         <p v-if="success" role="status" class="alert alert-success sm:col-span-2">{{ success }}</p>
         <label class="sm:col-span-2">{{ $t('common.name') }}<input v-model="form.title" class="input input-bordered w-full" required :disabled="saving || added" /></label>
-        <label>{{ $t('common.platform') }}<input v-model="form.platform" class="input input-bordered w-full" list="shared-platforms" required :disabled="saving || added" /></label>
-        <datalist id="shared-platforms"><option v-for="platform in platforms" :key="platform">{{ platform }}</option></datalist>
+        <label>{{ $t('common.platform') }}
+          <select v-model="form.platform" :aria-label="$t('common.platform')" class="select select-bordered w-full" required :disabled="saving || added">
+            <option value="" disabled>{{ $t('common.chooseAPlatform') }}</option>
+            <option v-for="platform in platforms" :key="platform" :value="platform">{{ platform }}</option>
+          </select>
+        </label>
         <label>{{ $t('common.status') }}<select :aria-label="$t('common.status')" :value="form.status" @change="changeGameStatus(form, $event.target.value)" class="select select-bordered w-full" :disabled="saving || added"><option v-for="status in GAME_STATUS" :key="status.key" :value="status.key">{{ status.label }}</option></select></label>
         <label>{{ $t('common.rating') }}<select :aria-label="$t('common.rating')" v-model.number="form.rating" class="select select-bordered w-full" :disabled="saving || added"><option :value="0">{{ $t('addSharedGameModal.noRating') }}</option><option v-for="star in 5" :key="star" :value="star">{{ star }}/5</option></select></label>
         <label>{{ $t('common.hoursPlayed') }}<input v-model="form.play_time" type="number" min="0" step="1" class="input input-bordered w-full" :disabled="saving || added" /></label>
@@ -30,7 +34,7 @@ import { supabase } from '../supabase.js';
 import { celebrateGames } from '../services/gameMoments.js';
 import { getFreshGames, invalidateGames } from '../services/libraryCache.js';
 import { useUserStore } from '../stores/user.js';
-import { createGameForm, buildGameUpdate, progressModeForPlatform, changeGameStatus } from '../services/gameForm.js';
+import { newGamePlatforms, createGameForm, buildGameUpdate, progressModeForPlatform, changeGameStatus } from '../services/gameForm.js';
 import { listGroups, addGameToGroup } from '../services/groupsApi.js';
 import { PROGRESS_MODE_MAP } from '../constants/progressModes.js';
 import { GAME_STATUS } from '../constants/gameStatus.js';
@@ -44,13 +48,15 @@ const saving = ref(false);
 const added = ref(false);
 const error = ref('');
 const success = ref('');
-const platforms = ['PC', 'PlayStation 5', 'PlayStation 4', 'Xbox Series X/S', 'Xbox One', 'Nintendo Switch', 'Nintendo Switch 2', 'iOS', 'Android', 'Other'];
+const platforms = ref([]);
 let revision = 0;
 async function open(game) {
   if (!userStore.user?.id) return;
   const current = ++revision;
   source.value = game;
-  Object.assign(form, createGameForm({ title: game.title, platform: game.platform, genre: game.genre, publisher: game.publisher, status: 'backlog' }));
+  const choices = newGamePlatforms(game);
+  platforms.value = choices.options;
+  Object.assign(form, createGameForm({ title: game.title, platform: choices.selected, genre: game.genre, publisher: game.publisher, status: 'backlog' }));
   added.value = false; error.value = ''; success.value = ''; groups.value = [];
   opened.value = true;
   try {

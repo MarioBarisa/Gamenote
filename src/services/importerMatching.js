@@ -19,6 +19,23 @@ export function relatedGameTitles(first, second) {
   return base.length >= 5 && base === baseGameTitle(second);
 }
 
+export async function matchImporterTitle(api, title, options) {
+  const normalized = normalizeTitle(title);
+  let match = await api.matchGame(title, null, options);
+  if (!match?.id || !relatedGameTitles(match.name, title)) {
+    const search = await api.searchGames(title, 1, options);
+    let matches = (search.results || []).filter(game => normalizeTitle(game.name) === normalized);
+    if (!matches.length) matches = (search.results || []).filter(game => relatedGameTitles(game.name, title));
+    if (!matches.length && baseGameTitle(title) !== normalized) {
+      const baseSearch = await api.searchGames(baseGameTitle(title), 1, options);
+      matches = (baseSearch.results || []).filter(game => relatedGameTitles(game.name, title));
+    }
+    if (matches.length !== 1 || !matches[0].id) return null;
+    match = matches[0];
+  }
+  return String(match.id);
+}
+
 export function canonicalPlatform(value) {
   const name = String(value || '').trim().toLowerCase();
   if (['pc', 'steam', 'windows', 'pc (microsoft windows)'].includes(name)) return 'pc';

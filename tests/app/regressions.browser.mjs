@@ -19,7 +19,9 @@ import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const { createServer } = await import(require.resolve('vite'));
 const { chromium, expect } = require('@playwright/test');
-const { appApi } = require('../../netlify/functions/lib/_appApi.js');
+const apiPath = require.resolve('../../netlify/functions/lib/_appApi.js');
+const { appApi } = require(apiPath);
+process.env.GAMES_API_KEY = 'fixture';
 const avatarPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
 const cacheDir = await mkdtemp(join(tmpdir(), 'gamenote-audit-cache-'));
 const html = `<!doctype html><html lang="hr"><body><div id="app"></div><script type="module">
@@ -73,6 +75,28 @@ let browser;
 const findings = [];
 try {
   await server.listen();
+  assert.notEqual(require(apiPath).appApi, appApi);
+  const localFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async url => Response.json({ path: url.pathname, params: Object.fromEntries(url.searchParams) });
+    const checkCatalog = async (path, params = {}) => {
+      const response = await localFetch(server.resolvedUrls.local[0] + '.netlify/functions/app-api', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'games', path, params }),
+      });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { path: '/api' + path, params });
+    };
+    await checkCatalog('/games', { search: 'Kena', page: '1', page_size: '20' });
+    await checkCatalog('/games/42/overview');
+    const before = require(apiPath).appApi;
+    server.watcher.emit('change', apiPath);
+    assert.notEqual(require(apiPath).appApi, before);
+    await checkCatalog('/games/42', { include: 'profile,time-to-beat' });
+    await checkCatalog('/games/42/similar');
+  } finally {
+    globalThis.fetch = localFetch;
+  }
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ locale: 'hr-HR' });
   const page = await context.newPage();
@@ -118,6 +142,8 @@ try {
   let failSecondInsert = false;
   let emptyInsert = false;
   let gameSaveResult = 'success';
+  const catalogBatches = [];
+  let matchCalls = 0;
   let searchUrl;
   const avatarRequests = [];
   let failAvatarProxy = false;
@@ -152,10 +178,23 @@ try {
           return route.fulfill({ status: result.status, json: result.data });
         }
         if (searchUrl.path === '/games/match') {
+          matchCalls++;
           const title = searchUrl.params.title;
-          return route.fulfill({
-            json: { id: Buffer.from(title).toString('base64url'), name: title },
-          });
+          if (title === 'Bad fixture') return route.fulfill({ status: 400, json: {} });
+          const id = title.startsWith('Fixture ') ? 1000 + Number(title.split(' ')[1]) : Buffer.from(title).toString('base64url');
+          return route.fulfill({ json: { id, name: title } });
+        }
+        if (searchUrl.path === '/games/metadata') {
+          const ids = searchUrl.params.ids.split(',').map(Number);
+          catalogBatches.push(ids);
+          const results = ids.toReversed().map(id => ({
+            id, game: { id, name: 'Fixture ' + (id - 1000), description_raw: 'IGDB ' + id, background_image_additional: id === 1001 ? 'new-hero' : null }, screenshots: { results: [] },
+          }));
+          return route.fulfill({ json: { results, count: results.length, missing: [] } });
+        }
+        if (searchUrl.path.endsWith('/overview')) {
+          const id = Number(searchUrl.path.split('/')[2]);
+          return route.fulfill({ json: { game: { id, name: 'Fixture ' + (id - 1000) }, screenshots: { results: [] } } });
         }
         if (
           searchUrl.path.startsWith('/games/') &&
@@ -167,6 +206,7 @@ try {
               id,
               name: Buffer.from(id, 'base64url').toString(),
               description_raw: 'Opis iz kataloga',
+              platforms: ['PC', 'PlayStation 5', 'PlayStation 4'].map(name => ({ platform: { name } })),
             },
           });
         }
@@ -224,12 +264,17 @@ try {
       }
       const data = req.postDataJSON();
       writes.push({ method: req.method(), table, data });
+      if (url.searchParams.has('game_api_id')) writes.at(-1).catalogFilter = url.searchParams.get('game_api_id');
       if (table === 'game_groups' && rejectGroupInsert) return route.fulfill({ status: 409, json: { code: '23505' } });
       if (req.method() === 'PATCH') {
         if (table === 'games' && gameSaveResult === 'error') return route.fulfill({ status: 400, json: { message: 'Testna greška spremanja' } });
         if (table === 'games' && gameSaveResult === 'empty') return route.fulfill({ json: [] });
         const id = url.searchParams.get('id')?.replace('eq.', '');
-        Object.assign(rows.find((r) => r.id === id) || {}, data);
+        const row = rows.find(r => r.id === id);
+        if (url.searchParams.has('game_api_id') && url.searchParams.get('game_api_id') !== 'eq.' + row?.game_api_id) {
+          return route.fulfill({ json: [] });
+        }
+        Object.assign(row || {}, data);
         return route.fulfill({ json: [{ id }] });
       }
       if (req.method() === 'POST' && table === 'games') {
@@ -1034,6 +1079,7 @@ try {
   );
   const source = Array.from({ length: 30 }, (_, i) => ({
     name: 'Fixture ' + i,
+    imageUrl: server.resolvedUrls.local[0] + 'game-placeholder.svg',
     psnTitleId: 'CUSA' + i,
     npCommunicationId: 'NPWR' + i,
     platformCategory: 'ps4_game',
@@ -1068,7 +1114,10 @@ try {
     error: 'Dodano: 0. Spremanje nije potvrđeno. Osvježi popis prije ponavljanja.', loading: false,
   });
   emptyInsert = false;
+  catalogBatches.length = 0;
   const retryEvents = await recordPsnBatch();
+  assert.deepEqual(catalogBatches.flat(), source.slice(1).map((_, i) => 1001 + i));
+  assert.equal(catalogBatches.length, 2);
   assert.equal(rows.length, 30);
   assert.deepEqual(retryEvents, [rows.slice(1).map(row => row.id)]);
   const syncEvents = await page.evaluate(async () => {
@@ -1084,6 +1133,41 @@ try {
     uniqueGames: 30,
     storedRows: rows.length,
   });
+  rows = [0, 1, 0].map((index, i) => ({
+    ...base, id: 'migrate-' + i, user_id: 'user-a', title: 'Fixture ' + index,
+    game_api_id: String(800 + index), image_url: 'saved', screenshot_urls: '["saved"]',
+    website_url: 'https://store.steampowered.com/app/220/', notes: 'Bilješka', play_time: 12,
+  }));
+  rows[1].screenshot_urls = '["old-hero","shot","shot"]';
+  rows.splice(1, 0, { ...rows[0], id: 'bad', title: 'Bad fixture', game_api_id: '999' });
+  catalogBatches.length = 0;
+  matchCalls = 0;
+  await page.evaluate(async () => {
+    const view = window.auditView();
+    await view.scanMigration();
+    await view.runMigration();
+  });
+  assert.equal(rows.splice(1, 1)[0].game_api_id, '999');
+  for (const row of rows) {
+    row.title = 'Isti naslov';
+    row.description = 'Stari opis';
+  }
+  const refreshStart = writes.length;
+  await page.evaluate(async () => {
+    await window.auditView().runRefresh();
+  });
+  assert.equal(matchCalls, 3);
+  assert.deepEqual(catalogBatches, [[1000, 1001], [1000, 1001]]);
+  assert.deepEqual(rows.map(row => row.game_api_id), ['1000', '1001', '1000']);
+  assert.deepEqual(rows.map(row => row.description), ['IGDB 1000', 'IGDB 1001', 'IGDB 1000']);
+  assert.deepEqual(writes.slice(refreshStart).filter(w => w.table === 'games').map(w => w.catalogFilter), ['eq.1000', 'eq.1001', 'eq.1000']);
+  for (const row of rows) {
+    assert.equal(row.image_url, 'saved');
+    assert.equal(row.screenshot_urls, row.game_api_id === '1001' ? '["new-hero","shot"]' : '["saved"]');
+    assert.equal(row.website_url, 'https://store.steampowered.com/app/220/');
+    assert.equal(row.notes, 'Bilješka');
+    assert.equal(row.play_time, 12);
+  }
   rows = Array.from({ length: 1005 }, (_, i) => ({
     ...base,
     id: 'backup-' + i,
@@ -1131,10 +1215,8 @@ try {
   await page.evaluate(async () => {
     const { stripHtml } = await import('/src/services/safeContent.js');
     window.auditXss = false;
-    const payload = document.createElement('template');
-    payload.innerHTML = '<img alt="" src="https://audit.invalid/image"><script>window.auditXss=true</script><b>Opis</b>';
-    payload.content.querySelector('img').setAttribute('onerror', 'window.auditXss=true');
-    const text = stripHtml(payload.innerHTML);
+    const payload = '<img alt="" src="https://audit.invalid/image" onerror="window.auditXss=true"><script>window.auditXss=true</script><b>Opis</b>';
+    const text = stripHtml(payload);
     if (text !== 'Opis') throw new Error('Nesiguran opis');
     await new Promise((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(resolve)),

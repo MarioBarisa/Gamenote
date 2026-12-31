@@ -50,7 +50,10 @@ async function requestClose() {
 }
 onBeforeRouteLeave(mayLeave);
 onBeforeRouteUpdate((to, from) => to.path === from.path || mayLeave());
-onMounted(() => dialog.value.showModal());
+onMounted(() => {
+  dialog.value.showModal();
+  dialog.value.querySelector('.modal-box').scrollTop = 0;
+});
 onBeforeUnmount(() => {
   answer(false);
   dialog.value?.close();
@@ -67,5 +70,32 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: .5rem;
 }
-.game-dialog .modal-box { scroll-padding-bottom: 7rem; }
+.game-dialog {
+  --dialog-gap: clamp(1.5rem, 4vh, 3rem);
+  height: 100dvh;
+  grid-template-rows: minmax(0, 1fr);
+  padding-top: max(var(--dialog-gap), env(safe-area-inset-top));
+  padding-bottom: max(var(--dialog-gap), env(safe-area-inset-bottom));
+}
+.game-dialog .modal-box {
+  margin: 0;
+  max-height: 100%;
+  scroll-padding-bottom: 7rem;
+  overscroll-behavior: contain;
+}
+@media (max-width: 639px) {
+  .game-dialog { --dialog-gap: 1rem; padding-inline: .75rem; }
+  .game-dialog .modal-box { width: 100%; padding: 1rem; }
+  .game-dialog .modal-action { bottom: -1rem; padding-block: .625rem; }
+  .game-dialog .modal-action:has([name="another"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .game-dialog .modal-action .btn-primary { grid-column: 1 / -1; }
+  .game-dialog .modal-action [name="another"] {
+    padding: .25rem;
+    height: auto;
+    white-space: normal;
+  }
+}
 </style>
